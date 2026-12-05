@@ -2,19 +2,28 @@
 
 import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ExternalLink,
   FileEdit,
   LayoutGrid,
   Leaf,
+  LogOut,
   Package,
   ShoppingBag,
   Store,
+  Users,
 } from "lucide-react";
 
 export function AdminSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/account");
+    router.refresh();
+  };
 
   const links = [
     { href: "/admin", label: "OVERVIEW", icon: LayoutGrid, match: (p: string) => p === "/admin" },
@@ -37,6 +46,12 @@ export function AdminSidebar() {
       match: (p: string) => p.startsWith("/admin/catalog"),
     },
     {
+      href: "/admin/users",
+      label: "USERS",
+      icon: Users,
+      match: (p: string) => p.startsWith("/admin/users"),
+    },
+    {
       href: "/admin/content",
       label: "SITE CONTENT",
       icon: FileEdit,
@@ -45,7 +60,7 @@ export function AdminSidebar() {
   ];
 
   return (
-    <aside className="flex w-full flex-col justify-between bg-[#13342F] text-[#FAF6EE] md:min-h-screen md:w-64 md:shrink-0">
+    <aside className="flex w-full flex-col justify-between bg-[#13342F] text-[#FAF6EE] md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0">
       <div>
         <div className="flex items-center gap-3 px-6 py-6">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#D8EAE9] text-[#13342F]">
@@ -78,6 +93,15 @@ export function AdminSidebar() {
               </Link>
             );
           })}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center gap-3 rounded px-3.5 py-2.5 font-mono-label text-xs tracking-[0.1em] text-[#FAF6EE]/80 transition-colors hover:bg-[#994828] hover:text-white"
+          >
+            <LogOut className="h-4 w-4 text-[#DDA23F]" />
+            <span>LOG OUT</span>
+          </button>
         </nav>
       </div>
 

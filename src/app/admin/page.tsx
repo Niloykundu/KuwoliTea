@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
+import { formatINR } from "@/lib/currency";
 
 interface OverviewData {
   kpis: {
@@ -115,7 +116,7 @@ export default function AdminOverviewPage() {
             </div>
             <div className="mt-3 flex items-baseline justify-between">
               <span className="font-serif-display text-3xl font-semibold">
-                ${data ? Math.round(data.kpis.monthlyRevenue).toLocaleString() : "18,420"}
+                {data ? formatINR(Math.round(data.kpis.monthlyRevenue)) : "₹18,420"}
               </span>
               <span className="rounded-full bg-[#D8EAE9] px-2 py-0.5 font-mono-label text-[10px] font-semibold text-[#13342F]">
                 +14.2%

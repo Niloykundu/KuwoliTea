@@ -2,11 +2,20 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Leaf, Lock, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Leaf, Lock, Plus, ShieldCheck, Sparkles, Trash2, Truck } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { useCart } from "@/components/CartContext";
 import { Reveal } from "@/components/Reveal";
+import { formatINR } from "@/lib/currency";
+import {
+  AddressFields,
+  AddressParts,
+  EMPTY_ADDRESS,
+  formatAddress,
+  parseAddress,
+  validateAddressParts,
+} from "@/components/AddressFields";
 
 interface Product {
   id: number;
@@ -16,6 +25,18 @@ interface Product {
   category: string;
   price: number;
   image_url: string;
+}
+
+interface SavedAddress {
+  id: number;
+  label: string;
+  line1: string;
+  line2: string;
+  landmark: string;
+  city: string;
+  state: string;
+  pin_code: string;
+  is_default: boolean;
 }
 
 export default function CartPage() {
@@ -29,7 +50,11 @@ export default function CartPage() {
   const [showCheckout, setShowCheckout] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
+  const [newAddressLabel, setNewAddressLabel] = useState("Home");
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<{
@@ -48,24 +73,96 @@ export default function CartPage() {
       })
       .catch(() => {});
 
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.user) {
-          setCustomerName(data.user.name || "");
-          setCustomerEmail(data.user.email || "");
-          setDeliveryAddress(data.user.address || "");
+    Promise.all([
+      fetch("/api/auth/me").then((r) => r.json()),
+      fetch("/api/addresses").then((r) => r.json()),
+    ])
+      .then(([meData, addrData]) => {
+        if (meData?.user) {
+          setIsLoggedIn(true);
+          setCustomerName(meData.user.name || "");
+          setCustomerEmail(meData.user.email || "");
+          const list: SavedAddress[] = addrData?.addresses || [];
+          if (list.length > 0) {
+            setSavedAddresses(list);
+            setSelectedAddressId(list[0].id);
+            setAddressParts({
+              line1: list[0].line1,
+              line2: list[0].line2,
+              landmark: list[0].landmark,
+              city: list[0].city,
+              state: list[0].state,
+              pinCode: list[0].pin_code,
+            });
+          } else {
+            const parsed = parseAddress(meData.user.address || "");
+            setAddressParts(parsed);
+          }
         }
       })
       .catch(() => {});
   }, []);
 
+  const selectSavedAddress = (addr: SavedAddress) => {
+    setSelectedAddressId(addr.id);
+    setAddressParts({
+      line1: addr.line1,
+      line2: addr.line2,
+      landmark: addr.landmark,
+      city: addr.city,
+      state: addr.state,
+      pinCode: addr.pin_code,
+    });
+    setCheckoutError("");
+  };
+
+  const handleSaveNewAddress = async () => {
+    const err = validateAddressParts(addressParts);
+    if (err) {
+      setCheckoutError(err);
+      return;
+    }
+    setCheckoutError("");
+    const res = await fetch("/api/addresses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        label: newAddressLabel,
+        ...addressParts,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setCheckoutError(data.error || "Could not save address");
+      return;
+    }
+    const created: SavedAddress = data.address;
+    setSavedAddresses((prev) => [created, ...prev]);
+    selectSavedAddress(created);
+    setShowCheckout(false);
+  };
+
+  const handleDeleteSavedAddress = async (id: number) => {
+    const res = await fetch(`/api/addresses?id=${id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (res.ok) {
+      const nextList: SavedAddress[] = data.addresses || [];
+      setSavedAddresses(nextList);
+      if (nextList.length > 0) {
+        selectSavedAddress(nextList[0]);
+      } else {
+        setSelectedAddressId(null);
+        setAddressParts(EMPTY_ADDRESS);
+      }
+    }
+  };
+
   const discount = appliedPromo === "KUWOLI10" ? Number((subtotal * 0.1).toFixed(2)) : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
-  const freeShippingThreshold = 40;
+  const freeShippingThreshold = 999;
   const remainingForFree = Math.max(0, freeShippingThreshold - discountedSubtotal);
   const progressPct = Math.min(100, (discountedSubtotal / freeShippingThreshold) * 100);
-  const shipping = items.length === 0 ? 0 : remainingForFree === 0 ? 0 : 4.5;
+  const shipping = items.length === 0 ? 0 : remainingForFree === 0 ? 0 : 49;
   const total = Number((discountedSubtotal + shipping).toFixed(2));
 
   const handleApplyPromo = (e: React.FormEvent) => {
@@ -143,8 +240,13 @@ export default function CartPage() {
     }
   };
 
-  const handlePlaceOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePlaceOrder = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const addrError = validateAddressParts(addressParts);
+    if (addrError) {
+      setCheckoutError(addrError);
+      return;
+    }
     setPlacing(true);
     setCheckoutError("");
     const stopProcessingSound = startOrderProcessingSound();
@@ -156,12 +258,14 @@ export default function CartPage() {
         body: JSON.stringify({
           customer_name: customerName,
           customer_email: customerEmail,
-          delivery_address: deliveryAddress,
+          delivery_address: formatAddress(addressParts),
+          address_parts: addressParts,
           promo_code: appliedPromo,
           gift_card: giftCard,
           items: items.map((i) => ({
             product_id: i.product_id,
             quantity: i.quantity,
+            selected_weight: i.selected_weight || i.weight,
           })),
         }),
       });
@@ -173,6 +277,7 @@ export default function CartPage() {
       }
       stopProcessingSound();
       setPlacedOrder(data.order);
+      setShowCheckout(false);
       playOrderConfirmationSound();
       clearCart();
     } catch (err) {
@@ -249,7 +354,7 @@ export default function CartPage() {
               Order {placedOrder.order_number}
             </h2>
             <p className="mt-3 text-sm text-[#4C5C58]">
-              Thank you! Your Upper Assam tea packets (${placedOrder.total.toFixed(2)}) are queued for packing at our Dibrugarh tea house.
+              Thank you! Your Upper Assam tea packets ({formatINR(placedOrder.total)}) are queued for packing at our Dibrugarh tea house.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Link
@@ -277,7 +382,7 @@ export default function CartPage() {
                       <>
                         Add{" "}
                         <strong className="font-semibold">
-                          ${remainingForFree.toFixed(2)}
+                          {formatINR(remainingForFree)}
                         </strong>{" "}
                         more for complimentary Assam direct shipping.
                       </>
@@ -288,7 +393,7 @@ export default function CartPage() {
                     )}
                   </span>
                   <span className="font-mono-label text-[10px] tracking-[0.1em] text-[#994828]">
-                    FREE @ $40
+                    FREE @ ₹999
                   </span>
                 </div>
                 <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE3]">
@@ -314,7 +419,7 @@ export default function CartPage() {
               ) : (
                 items.map((item) => (
                   <div
-                    key={item.product_id}
+                    key={`${item.product_id}-${item.selected_weight || item.weight}`}
                     className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#D8D2C5] bg-white p-4"
                   >
                     <div className="flex items-center gap-4">
@@ -331,7 +436,7 @@ export default function CartPage() {
                           {item.name}
                         </h3>
                         <div className="font-mono-label mt-1 text-xs text-[#994828]">
-                          ${item.price.toFixed(2)} each
+                          {formatINR(item.price)} each
                         </div>
                       </div>
                     </div>
@@ -340,7 +445,7 @@ export default function CartPage() {
                       <div className="inline-flex items-center rounded border border-[#D8D2C5] bg-[#FAF6EE]">
                         <button
                           onClick={() =>
-                            updateQuantity(item.product_id, item.quantity - 1)
+                            updateQuantity(item.product_id, item.quantity - 1, item.selected_weight ?? "")
                           }
                           className="px-3 py-1.5 text-sm hover:bg-[#EFECE3]"
                         >
@@ -351,7 +456,7 @@ export default function CartPage() {
                         </span>
                         <button
                           onClick={() =>
-                            updateQuantity(item.product_id, item.quantity + 1)
+                            updateQuantity(item.product_id, item.quantity + 1, item.selected_weight ?? "")
                           }
                           className="px-3 py-1.5 text-sm hover:bg-[#EFECE3]"
                         >
@@ -361,10 +466,10 @@ export default function CartPage() {
 
                       <div className="text-right">
                         <div className="font-serif-display text-base font-semibold">
-                          ${(item.price * item.quantity).toFixed(2)}
+                          {formatINR(item.price * item.quantity)}
                         </div>
                         <button
-                          onClick={() => removeItem(item.product_id)}
+                          onClick={() => removeItem(item.product_id, item.selected_weight ?? "")}
                           className="font-mono-label mt-1 text-[10px] tracking-[0.1em] text-[#5C6B67] hover:text-[#994828]"
                         >
                           REMOVE
@@ -407,7 +512,7 @@ export default function CartPage() {
                             {u.name}
                           </div>
                           <div className="font-mono-label text-[10px] text-[#994828]">
-                            {u.weight} · ${u.price.toFixed(2)}
+                            {u.weight} · {formatINR(u.price)}
                           </div>
                           <button
                             onClick={() =>
@@ -474,18 +579,18 @@ export default function CartPage() {
                 <div className="mt-6 space-y-3 border-t border-[#E6E0D4] pt-5 text-sm">
                   <div className="flex justify-between">
                     <span className="text-[#4C5C58]">Subtotal</span>
-                    <span className="font-medium">${subtotal.toFixed(2)}</span>
+                    <span className="font-medium">{formatINR(subtotal)}</span>
                   </div>
                   {discount > 0 && (
                     <div className="flex justify-between text-[#994828]">
                       <span>Promo ({appliedPromo})</span>
-                      <span>-${discount.toFixed(2)}</span>
+                      <span>-{formatINR(discount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span className="text-[#4C5C58]">Assam Direct Shipping</span>
                     <span className="font-medium">
-                      {shipping === 0 ? "FREE" : `$${shipping.toFixed(2)}`}
+                      {shipping === 0 ? "FREE" : formatINR(shipping)}
                     </span>
                   </div>
                 </div>
@@ -495,27 +600,158 @@ export default function CartPage() {
                     Total
                   </span>
                   <span className="font-serif-display text-2xl font-semibold">
-                    ${total.toFixed(2)}
+                    {formatINR(total)}
                   </span>
                 </div>
 
                 {!showCheckout ? (
-                  <button
-                    disabled={items.length === 0}
-                    onClick={() => setShowCheckout(true)}
-                    className="mt-6 flex w-full items-center justify-center gap-2 rounded bg-[#13342F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] transition-colors hover:bg-[#1B463F] disabled:opacity-50"
-                  >
-                    <Lock className="h-3.5 w-3.5" />
-                    <span>PROCEED TO CHECKOUT</span>
-                  </button>
+                  savedAddresses.length > 0 ||
+                  (customerName.trim() &&
+                    customerEmail.trim() &&
+                    validateAddressParts(addressParts) === null) ? (
+                    <div className="mt-5 space-y-3 border-t border-[#E6E0D4] pt-4">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#994828]">
+                          SAVED DELIVERY ADDRESSES
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddressParts(EMPTY_ADDRESS);
+                            setNewAddressLabel("Home");
+                            setShowCheckout(true);
+                          }}
+                          className="inline-flex items-center gap-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:underline"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>ADD ANOTHER</span>
+                        </button>
+                      </div>
+
+                      {savedAddresses.length > 0 ? (
+                        <div className="space-y-2">
+                          {savedAddresses.map((addr) => {
+                            const selected = selectedAddressId === addr.id;
+                            return (
+                              <div
+                                key={addr.id}
+                                onClick={() => selectSavedAddress(addr)}
+                                className={`cursor-pointer rounded border p-3 text-xs transition-colors ${
+                                  selected
+                                    ? "border-[#13342F] bg-[#FAF6EE]"
+                                    : "border-[#D8D2C5] bg-white hover:border-[#13342F]/50"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="radio"
+                                      name="saved_addr"
+                                      checked={selected}
+                                      onChange={() => selectSavedAddress(addr)}
+                                      className="accent-[#13342F]"
+                                    />
+                                    <span className="font-mono-label text-[10px] font-semibold text-[#13342F]">
+                                      {addr.label.toUpperCase()}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteSavedAddress(addr.id);
+                                    }}
+                                    title="Delete saved address"
+                                    className="inline-flex items-center gap-1 font-mono-label text-[10px] text-[#994828] hover:underline"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    <span>DELETE</span>
+                                  </button>
+                                </div>
+                                <div className="mt-1.5 pl-5 text-[11px] leading-relaxed text-[#4C5C58]">
+                                  {addr.line1}, {addr.line2}
+                                  <br />
+                                  Landmark: {addr.landmark}
+                                  <br />
+                                  {addr.city}, {addr.state} - {addr.pin_code}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono-label text-[10px] font-semibold text-[#13342F]">
+                              {customerName}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowCheckout(true)}
+                              className="font-mono-label text-[10px] font-semibold text-[#994828] hover:underline"
+                            >
+                              EDIT / ADD NEW
+                            </button>
+                          </div>
+                          <div className="mt-1 whitespace-pre-line text-[11px] leading-relaxed text-[#4C5C58]">
+                            {formatAddress(addressParts)}
+                          </div>
+                        </div>
+                      )}
+
+                      {checkoutError && (
+                        <p className="text-xs text-[#994828]">{checkoutError}</p>
+                      )}
+                      <button
+                        disabled={items.length === 0 || placing}
+                        onClick={() => handlePlaceOrder()}
+                        className="flex w-full items-center justify-center gap-2 rounded bg-[#DDA23F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#13342F] transition-colors hover:bg-[#e8b154] disabled:opacity-50"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>{`PLACE ORDER · ${formatINR(total)}`}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      disabled={items.length === 0}
+                      onClick={() => setShowCheckout(true)}
+                      className="mt-6 flex w-full items-center justify-center gap-2 rounded bg-[#13342F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] transition-colors hover:bg-[#1B463F] disabled:opacity-50"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>PROCEED TO CHECKOUT</span>
+                    </button>
+                  )
                 ) : (
                   <form
                     onSubmit={handlePlaceOrder}
                     className="mt-6 space-y-3 border-t border-[#E6E0D4] pt-5"
                   >
-                    <div className="font-mono-label text-[10px] tracking-[0.12em] text-[#994828]">
-                      DISPATCH DETAILS
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#994828]">
+                        {savedAddresses.length > 0 ? "ADD ANOTHER ADDRESS" : "DISPATCH DETAILS"}
+                      </span>
+                      {savedAddresses.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            selectSavedAddress(savedAddresses[0]);
+                            setShowCheckout(false);
+                          }}
+                          className="font-mono-label text-[10px] text-[#5C6B67] hover:underline"
+                        >
+                          BACK TO SAVED
+                        </button>
+                      )}
                     </div>
+                    {isLoggedIn && (
+                      <input
+                        type="text"
+                        value={newAddressLabel}
+                        onChange={(e) => setNewAddressLabel(e.target.value)}
+                        placeholder="Label (e.g. Home, Office)"
+                        className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                      />
+                    )}
                     <input
                       type="text"
                       required
@@ -532,26 +768,35 @@ export default function CartPage() {
                       placeholder="Email Address"
                       className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
                     />
-                    <textarea
-                      rows={2}
-                      required
-                      value={deliveryAddress}
-                      onChange={(e) => setDeliveryAddress(e.target.value)}
-                      placeholder="Delivery Address"
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    <AddressFields
+                      value={addressParts}
+                      onChange={setAddressParts}
+                      requiredAll
+                      compact
                     />
                     {checkoutError && (
                       <p className="text-xs text-[#994828]">{checkoutError}</p>
                     )}
-                    <button
-                      type="submit"
-                      disabled={placing}
-                      className="w-full rounded bg-[#DDA23F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#13342F] hover:bg-[#e8b154] disabled:opacity-60"
-                    >
-                      {placing
-                        ? "CONFIRMING ORDER..."
-                        : `PLACE ORDER · $${total.toFixed(2)}`}
-                    </button>
+                    <div className="flex gap-2">
+                      {isLoggedIn && savedAddresses.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSaveNewAddress}
+                          className="rounded border border-[#13342F] px-3 py-3 font-mono-label text-[10px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white"
+                        >
+                          SAVE ONLY
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={placing}
+                        className="flex-1 rounded bg-[#DDA23F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#13342F] hover:bg-[#e8b154] disabled:opacity-60"
+                      >
+                        {placing
+                          ? "CONFIRMING ORDER..."
+                          : `PLACE ORDER · ${formatINR(total)}`}
+                      </button>
+                    </div>
                   </form>
                 )}
 

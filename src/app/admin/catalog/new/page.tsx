@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Upload } from "lucide-react";
+import { ArrowLeft, Plus, Upload, X } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
+import { formatINR } from "@/lib/currency";
 
 const ARTWORK_OPTIONS = [
   "/api/uploads/packets/kuwoli-classic.jpg",
@@ -22,35 +23,52 @@ export default function AddBlendPage() {
   const [category, setCategory] = useState("Second Flush");
   const [origin, setOrigin] = useState("Upper Assam · Dibrugarh");
   const [weight, setWeight] = useState("250G");
-  const [price, setPrice] = useState("18.00");
+  const [price, setPrice] = useState("480");
   const [stock, setStock] = useState("240");
   const [lowStockThreshold, setLowStockThreshold] = useState("35");
   const [tastingNotes, setTastingNotes] = useState(
     "Full-bodied monsoon Assam liquor with notes of dark cacao, wild forest honey, and warm spice."
   );
+  const [description, setDescription] = useState(
+    "Full-bodied monsoon Assam liquor with notes of dark cacao, wild forest honey, and warm spice. Harvested at dawn and sealed within 48 hours at Jagritee Production."
+  );
   const [waterTemp, setWaterTemp] = useState("95°C / 203°F");
   const [steepTime, setSteepTime] = useState("3–4 minutes");
   const [imageUrl, setImageUrl] = useState(ARTWORK_OPTIONS[0]);
+  const [images, setImages] = useState<string[]>([ARTWORK_OPTIONS[0]]);
+  const [quantityOptions, setQuantityOptions] = useState<Array<{ label: string; price: string }>>([
+    { label: "100G", price: "240" },
+    { label: "250G", price: "480" },
+    { label: "500G", price: "890" },
+  ]);
   const [status, setStatus] = useState<"PUBLISHED" | "DRAFT">("PUBLISHED");
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState("");
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     setUploadingImage(true);
     setError("");
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch("/api/uploads", {
-        method: "POST",
-        body: formData,
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/uploads", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        uploadedUrls.push(data.url);
+      }
+      setImages((prev) => {
+        const next = [...prev, ...uploadedUrls.filter((u) => !prev.includes(u))];
+        if (next[0]) setImageUrl(next[0]);
+        return next;
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      setImageUrl(data.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed");
     } finally {
@@ -58,10 +76,34 @@ export default function AddBlendPage() {
     }
   };
 
+  const addGalleryImage = (url: string) => {
+    setImages((prev) => (prev.includes(url) ? prev : [...prev, url]));
+    if (!imageUrl) setImageUrl(url);
+  };
+
+  const setPrimaryImage = (url: string) => {
+    setImageUrl(url);
+    setImages((prev) => [url, ...prev.filter((u) => u !== url)]);
+  };
+
+  const removeGalleryImage = (url: string) => {
+    setImages((prev) => {
+      const next = prev.filter((u) => u !== url);
+      if (imageUrl === url) {
+        setImageUrl(next[0] || ARTWORK_OPTIONS[0]);
+      }
+      return next.length > 0 ? next : [ARTWORK_OPTIONS[0]];
+    });
+  };
+
   const handleSubmit = async (targetStatus: "PUBLISHED" | "DRAFT") => {
     setSaving(true);
     setError("");
     try {
+      const cleanedOptions = quantityOptions
+        .map((o) => ({ label: o.label.trim(), price: Number(o.price) }))
+        .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
+
       const res = await fetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -75,9 +117,12 @@ export default function AddBlendPage() {
           stock: Number(stock),
           low_stock_threshold: Number(lowStockThreshold),
           tasting_notes: tastingNotes,
+          description,
           water_temp: waterTemp,
           steep_time: steepTime,
-          image_url: imageUrl,
+          image_url: images[0] || imageUrl,
+          images,
+          quantity_options: cleanedOptions,
           status: targetStatus,
         }),
       });
@@ -230,11 +275,11 @@ export default function AddBlendPage() {
                 </div>
                 <div>
                   <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                    PRICE (USD)
+                    PRICE (₹ INR)
                   </label>
                   <input
                     type="number"
-                    step="0.5"
+                    step="1"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
@@ -263,23 +308,105 @@ export default function AddBlendPage() {
                   />
                 </div>
               </div>
+
+              <div className="mt-5 border-t border-[#E6E0D4] pt-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F]">
+                      QUANTITY / PACK OPTIONS (₹)
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#5C6B67]">
+                      Customers can choose from these pack sizes on the product page.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuantityOptions((prev) => [
+                        ...prev,
+                        { label: "500G", price: String(Number(price || 0) * 2) },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-[#13342F] px-2.5 py-1.5 font-mono-label text-[10px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>ADD OPTION</span>
+                  </button>
+                </div>
+
+                {quantityOptions.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {quantityOptions.map((opt, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="e.g. 100G, 250G, 500G"
+                          value={opt.label}
+                          onChange={(e) =>
+                            setQuantityOptions((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, label: e.target.value } : row
+                              )
+                            )
+                          }
+                          className="flex-1 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="Price in ₹"
+                          value={opt.price}
+                          onChange={(e) =>
+                            setQuantityOptions((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, price: e.target.value } : row
+                              )
+                            )
+                          }
+                          className="w-32 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuantityOptions((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="rounded border border-[#D8D2C5] p-2 text-[#994828] hover:bg-[#994828] hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
               <h2 className="font-serif-display text-lg font-semibold">
-                Tasting Notes &amp; Steeping
+                Description, Tasting Notes &amp; Steeping
               </h2>
               <p className="mt-1 border-b border-[#E6E0D4] pb-3 text-xs text-[#5C6B67]">
-                Sensory copy and brew guide displayed on the packet card.
+                Full product description, sensory copy, and brew guide.
               </p>
 
               <div className="mt-4 space-y-4">
                 <div>
                   <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                    TASTING NOTES
+                    PRODUCT DESCRIPTION
                   </label>
                   <textarea
                     rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                    TASTING NOTES
+                  </label>
+                  <textarea
+                    rows={2}
                     value={tastingNotes}
                     onChange={(e) => setTastingNotes(e.target.value)}
                     className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3 text-xs"
@@ -314,30 +441,70 @@ export default function AddBlendPage() {
 
             <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
               <h2 className="font-serif-display text-lg font-semibold">
-                Packet Artwork
+                Packet Gallery ({images.length} Image{images.length > 1 ? "s" : ""})
               </h2>
               <p className="mt-1 border-b border-[#E6E0D4] pb-3 text-xs text-[#5C6B67]">
-                Choose an estate studio photograph for this packet SKU.
+                Add multiple photos for the product detail gallery. The first image is the primary card photo.{" "}
+                <span className="font-mono-label text-[10px] font-semibold text-[#994828]">
+                  Recommended: 1000 × 1000 px (1:1 square, JPG/PNG/WebP, max 5 MB)
+                </span>
               </p>
-              <div className="mt-4 grid grid-cols-5 gap-3">
-                {ARTWORK_OPTIONS.map((url) => (
-                  <button
-                    key={url}
-                    type="button"
-                    onClick={() => setImageUrl(url)}
-                    className={`overflow-hidden rounded border-2 ${
-                      imageUrl === url
-                        ? "border-[#13342F]"
-                        : "border-transparent opacity-70 hover:opacity-100"
+
+              <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
+                {images.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1 ${
+                      idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
                     }`}
                   >
-                    <img
-                      src={url}
-                      alt="Packet artwork"
-                      className="h-16 w-full object-cover"
-                    />
-                  </button>
+                    <img src={url} alt={`Gallery ${idx + 1}`} className="h-20 w-full rounded object-cover" />
+                    <div className="mt-1 flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setPrimaryImage(url)}
+                        className="font-mono-label text-[9px] text-[#13342F] hover:underline"
+                      >
+                        {idx === 0 ? "PRIMARY" : "SET PRIMARY"}
+                      </button>
+                      {images.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeGalleryImage(url)}
+                          className="text-[#994828] hover:opacity-75"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 ))}
+              </div>
+
+              <div className="mt-4 border-t border-[#E6E0D4] pt-4">
+                <div className="font-mono-label mb-2 text-[10px] text-[#5C6B67]">
+                  ADD FROM STUDIO PRESETS
+                </div>
+                <div className="grid grid-cols-5 gap-3">
+                  {ARTWORK_OPTIONS.map((url) => (
+                    <button
+                      key={url}
+                      type="button"
+                      onClick={() => addGalleryImage(url)}
+                      className={`overflow-hidden rounded border-2 ${
+                        images.includes(url)
+                          ? "border-[#13342F]"
+                          : "border-transparent opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={url}
+                        alt="Packet artwork"
+                        className="h-14 w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="mt-4 border-t border-[#E6E0D4] pt-4">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-[#13342F] bg-[#FAF6EE] px-3.5 py-2 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#13342F] hover:bg-[#13342F] hover:text-white">
@@ -345,11 +512,12 @@ export default function AddBlendPage() {
                   <span>
                     {uploadingImage
                       ? "UPLOADING TO NEON STORAGE..."
-                      : "UPLOAD CUSTOM PACKET PHOTO"}
+                      : "UPLOAD PHOTO(S)"}
                   </span>
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     onChange={handleImageUpload}
                     disabled={uploadingImage}
                     className="hidden"
@@ -392,7 +560,7 @@ export default function AddBlendPage() {
                     {name || "Untitled Blend"}
                   </h3>
                   <span className="font-mono-label text-sm font-semibold text-[#994828]">
-                    ${Number(price || 0).toFixed(2)}
+                    {formatINR(Number(price || 0))}
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-[#4C5C58]">

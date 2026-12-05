@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { CART_COOKIE, getSessionUser } from "@/lib/auth";
+import { invalidateDataCache } from "@/lib/data-cache";
 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
     customer_name,
     customer_email,
     delivery_address,
+    address_parts,
     promo_code,
     gift_card,
     items,
@@ -64,9 +66,17 @@ export async function POST(req: NextRequest) {
     customer_name?: string;
     customer_email?: string;
     delivery_address?: string;
+    address_parts?: {
+      line1?: string;
+      line2?: string;
+      landmark?: string;
+      city?: string;
+      state?: string;
+      pinCode?: string;
+    };
     promo_code?: string;
     gift_card?: boolean;
-    items?: Array<{ product_id: number; quantity: number }>;
+    items?: Array<{ product_id: number; quantity: number; selected_weight?: string }>;
   };
 
   if (!items || !Array.isArray(items) || items.length === 0) {
@@ -79,9 +89,29 @@ export async function POST(req: NextRequest) {
 
   if (!name || !email || !address) {
     return NextResponse.json(
-      { error: "Please provide customer name, email, and delivery address" },
+      { error: "Please provide customer name, email, and complete delivery address" },
       { status: 400 }
     );
+  }
+
+  if (address_parts) {
+    const { line1, line2, landmark, city, state, pinCode } = address_parts;
+    if (
+      !line1?.trim() ||
+      !line2?.trim() ||
+      !landmark?.trim() ||
+      !city?.trim() ||
+      !state?.trim() ||
+      !pinCode?.trim()
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "All address details (Address Line 1, Address Line 2, Landmark, City, State, and PIN Code) are required to place an order.",
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const pool = await ensureDb();
@@ -117,15 +147,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    subtotal += Number(product.price) * qty;
+    const options: Array<{ label: string; price: number }> = Array.isArray(
+      product.quantity_options
+    )
+      ? product.quantity_options
+      : [];
+    const matchedOption = reqItem.selected_weight
+      ? options.find(
+          (o) =>
+            o.label.trim().toLowerCase() ===
+            String(reqItem.selected_weight).trim().toLowerCase()
+        )
+      : undefined;
+    const unitPrice = matchedOption ? Number(matchedOption.price) : Number(product.price);
+    const chosenWeight = matchedOption ? matchedOption.label : product.weight;
+
+    subtotal += unitPrice * qty;
     resolvedItems.push({
       product_id: product.id,
       product_name: product.name,
       sku: product.sku,
-      weight: product.weight,
+      weight: chosenWeight,
       lot_code: product.lot_code,
       quantity: qty,
-      unit_price: Number(product.price),
+      unit_price: unitPrice,
       image_url: product.image_url,
     });
   }
@@ -133,7 +178,7 @@ export async function POST(req: NextRequest) {
   const normalizedPromo = (promo_code || "").trim().toUpperCase();
   const discount = normalizedPromo === "KUWOLI10" ? Number((subtotal * 0.1).toFixed(2)) : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
-  const shipping = discountedSubtotal >= 40 ? 0 : 4.5;
+  const shipping = discountedSubtotal >= 999 ? 0 : 49;
   const total = Number((discountedSubtotal + shipping).toFixed(2));
 
   const maxRes = await pool.query("SELECT COALESCE(MAX(id), 0)::int AS max_id FROM orders");
@@ -185,10 +230,46 @@ export async function POST(req: NextRequest) {
       item.product_id,
     ]);
   }
+  invalidateDataCache("products");
 
   const cartToken = req.cookies.get(CART_COOKIE)?.value;
   if (cartToken) {
     await pool.query("DELETE FROM cart_items WHERE cart_token = $1", [cartToken]);
+  }
+
+  if (user && address) {
+    await pool.query(
+      "UPDATE users SET address = $1, name = CASE WHEN name = '' THEN $2 ELSE name END WHERE id = $3",
+      [address, name, user.id]
+    );
+    if (
+      address_parts?.line1?.trim() &&
+      address_parts?.line2?.trim() &&
+      address_parts?.landmark?.trim() &&
+      address_parts?.city?.trim() &&
+      address_parts?.state?.trim() &&
+      address_parts?.pinCode?.trim()
+    ) {
+      const dup = await pool.query(
+        "SELECT id FROM user_addresses WHERE user_id = $1 AND LOWER(line1) = LOWER($2) AND pin_code = $3",
+        [user.id, address_parts.line1.trim(), address_parts.pinCode.trim()]
+      );
+      if (!dup.rows[0]) {
+        await pool.query(
+          `INSERT INTO user_addresses (user_id, label, line1, line2, landmark, city, state, pin_code, is_default)
+           VALUES ($1, 'Home', $2, $3, $4, $5, $6, $7, FALSE)`,
+          [
+            user.id,
+            address_parts.line1.trim(),
+            address_parts.line2.trim(),
+            address_parts.landmark.trim(),
+            address_parts.city.trim(),
+            address_parts.state.trim(),
+            address_parts.pinCode.trim(),
+          ]
+        );
+      }
+    }
   }
 
   return NextResponse.json(

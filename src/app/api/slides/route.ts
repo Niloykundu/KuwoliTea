@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { getHeroSlides, invalidateDataCache } from "@/lib/data-cache";
 
 export async function GET() {
-  const pool = await ensureDb();
-  const res = await pool.query("SELECT * FROM hero_slides ORDER BY sort_order ASC, id ASC");
-  return NextResponse.json({ slides: res.rows });
+  const slides = await getHeroSlides();
+  return NextResponse.json({ slides });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -61,5 +61,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Slide not found" }, { status: 404 });
   }
 
+  invalidateDataCache("slides");
   return NextResponse.json({ slide: res.rows[0] });
 }

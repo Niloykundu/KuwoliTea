@@ -6,7 +6,10 @@ import { CART_COOKIE } from "@/lib/auth";
 async function fetchCartItems(cartToken: string) {
   const pool = await ensureDb();
   const res = await pool.query(
-    `SELECT c.product_id, c.quantity, p.name, p.sku, p.weight, p.category, p.price, p.image_url
+    `SELECT c.product_id, c.quantity, c.selected_weight,
+            COALESCE(NULLIF(c.selected_weight, ''), p.weight) AS weight,
+            COALESCE(c.unit_price, p.price) AS price,
+            p.name, p.sku, p.category, p.image_url
      FROM cart_items c
      JOIN products p ON p.id = c.product_id
      WHERE c.cart_token = $1
@@ -35,7 +38,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { product_id, quantity } = await req.json();
+  const { product_id, quantity, selected_weight, unit_price } = await req.json();
   if (!product_id) {
     return NextResponse.json({ error: "product_id is required" }, { status: 400 });
   }
@@ -48,12 +51,19 @@ export async function POST(req: NextRequest) {
   }
 
   const qty = Math.max(1, Number(quantity) || 1);
+  const weightKey = typeof selected_weight === "string" ? selected_weight.trim() : "";
+  const resolvedPrice =
+    unit_price !== undefined && Number.isFinite(Number(unit_price))
+      ? Number(unit_price)
+      : null;
+
   await pool.query(
-    `INSERT INTO cart_items (cart_token, product_id, quantity)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (cart_token, product_id)
-     DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity`,
-    [token, Number(product_id), qty]
+    `INSERT INTO cart_items (cart_token, product_id, selected_weight, unit_price, quantity)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (cart_token, product_id, selected_weight)
+     DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity,
+                   unit_price = COALESCE(EXCLUDED.unit_price, cart_items.unit_price)`,
+    [token, Number(product_id), weightKey, resolvedPrice, qty]
   );
 
   const items = await fetchCartItems(token);
@@ -73,20 +83,35 @@ export async function PATCH(req: NextRequest) {
   const token = req.cookies.get(CART_COOKIE)?.value;
   if (!token) return NextResponse.json({ items: [] });
 
-  const { product_id, quantity } = await req.json();
+  const { product_id, quantity, selected_weight } = await req.json();
   const pool = await ensureDb();
   const qty = Number(quantity);
+  const weightKey = typeof selected_weight === "string" ? selected_weight.trim() : null;
 
   if (qty <= 0) {
-    await pool.query(
-      "DELETE FROM cart_items WHERE cart_token = $1 AND product_id = $2",
-      [token, Number(product_id)]
-    );
+    if (weightKey !== null) {
+      await pool.query(
+        "DELETE FROM cart_items WHERE cart_token = $1 AND product_id = $2 AND selected_weight = $3",
+        [token, Number(product_id), weightKey]
+      );
+    } else {
+      await pool.query(
+        "DELETE FROM cart_items WHERE cart_token = $1 AND product_id = $2",
+        [token, Number(product_id)]
+      );
+    }
   } else {
-    await pool.query(
-      "UPDATE cart_items SET quantity = $1 WHERE cart_token = $2 AND product_id = $3",
-      [qty, token, Number(product_id)]
-    );
+    if (weightKey !== null) {
+      await pool.query(
+        "UPDATE cart_items SET quantity = $1 WHERE cart_token = $2 AND product_id = $3 AND selected_weight = $4",
+        [qty, token, Number(product_id), weightKey]
+      );
+    } else {
+      await pool.query(
+        "UPDATE cart_items SET quantity = $1 WHERE cart_token = $2 AND product_id = $3",
+        [qty, token, Number(product_id)]
+      );
+    }
   }
 
   const items = await fetchCartItems(token);
@@ -99,9 +124,15 @@ export async function DELETE(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const productId = searchParams.get("productId");
+  const selectedWeight = searchParams.get("selectedWeight");
   const pool = await ensureDb();
 
-  if (productId) {
+  if (productId && selectedWeight !== null) {
+    await pool.query(
+      "DELETE FROM cart_items WHERE cart_token = $1 AND product_id = $2 AND selected_weight = $3",
+      [token, Number(productId), selectedWeight]
+    );
+  } else if (productId) {
     await pool.query(
       "DELETE FROM cart_items WHERE cart_token = $1 AND product_id = $2",
       [token, Number(productId)]

@@ -76,6 +76,11 @@ export interface SiteContent {
     inquiry_email: string;
     copyright: string;
   };
+  brand: {
+    logo_url: string;
+    name: string;
+    tagline: string;
+  };
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
@@ -170,5 +175,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     address_line: "Dibrugarh Tea Estate Road, Upper Assam 786001, India",
     inquiry_email: "hello@kuwolitea.com",
     copyright: "© 2026 Jagritee Production · Kuwoli Tea",
+  },
+  brand: {
+    logo_url: "",
+    name: "Kuwoli",
+    tagline: "JAGRITEE · ASSAM",
   },
 };

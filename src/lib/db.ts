@@ -1,10 +1,10 @@
-import dns from "node:dns/promises";
 import { Pool } from "pg";
 import bcrypt from "bcryptjs";
 import { DEFAULT_SITE_CONTENT } from "./default-content";
+import { resolveHostFast } from "./storage";
 
 declare global {
-  var __kuwoliPool: Pool | undefined;
+  var __kuwoliPoolPromise: Promise<Pool> | undefined;
   var __kuwoliInitPromise: Promise<void> | undefined;
 }
 
@@ -15,18 +15,7 @@ async function createNeonPool(): Promise<Pool> {
   }
 
   const url = new URL(connectionString);
-  let resolvedHost = url.hostname;
-
-  try {
-    await dns.lookup(url.hostname);
-  } catch {
-    const resolver = new dns.Resolver();
-    resolver.setServers(["8.8.8.8", "1.1.1.1"]);
-    const addrs = await resolver.resolve4(url.hostname);
-    if (addrs.length > 0) {
-      resolvedHost = addrs[0];
-    }
-  }
+  const resolvedHost = await resolveHostFast(url.hostname).catch(() => url.hostname);
 
   const endpointId = url.hostname.split(".")[0];
   return new Pool({
@@ -37,14 +26,17 @@ async function createNeonPool(): Promise<Pool> {
     database: url.pathname.replace(/^\//, ""),
     ssl: { rejectUnauthorized: true, servername: url.hostname },
     options: `endpoint=${endpointId}`,
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 25000,
   });
 }
 
 export async function ensureDb(): Promise<Pool> {
-  if (!globalThis.__kuwoliPool) {
-    globalThis.__kuwoliPool = await createNeonPool();
+  if (!globalThis.__kuwoliPoolPromise) {
+    globalThis.__kuwoliPoolPromise = createNeonPool();
   }
-  const pool = globalThis.__kuwoliPool;
+  const pool = await globalThis.__kuwoliPoolPromise;
   if (!globalThis.__kuwoliInitPromise) {
     globalThis.__kuwoliInitPromise = initSchemaAndSeed(pool);
   }
@@ -63,8 +55,11 @@ async function initSchemaAndSeed(pool: Pool) {
       address TEXT DEFAULT '',
       role TEXT NOT NULL DEFAULT 'customer',
       verified BOOLEAN NOT NULL DEFAULT TRUE,
+      google_id TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;
 
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
@@ -91,10 +86,17 @@ async function initSchemaAndSeed(pool: Pool) {
       steep_time TEXT NOT NULL DEFAULT '3–4 minutes',
       brew_profile TEXT NOT NULL DEFAULT 'Medium-Full · 3–4 Min Steep',
       image_url TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      images JSONB NOT NULL DEFAULT '[]'::jsonb,
+      quantity_options JSONB NOT NULL DEFAULT '[]'::jsonb,
       status TEXT NOT NULL DEFAULT 'PUBLISHED',
       featured_order INTEGER NOT NULL DEFAULT 99,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS images JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS quantity_options JSONB NOT NULL DEFAULT '[]'::jsonb;
 
     CREATE TABLE IF NOT EXISTS hero_slides (
       id SERIAL PRIMARY KEY,
@@ -113,10 +115,16 @@ async function initSchemaAndSeed(pool: Pool) {
       id SERIAL PRIMARY KEY,
       cart_token TEXT NOT NULL,
       product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      selected_weight TEXT NOT NULL DEFAULT '',
+      unit_price DOUBLE PRECISION,
       quantity INTEGER NOT NULL DEFAULT 1,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (cart_token, product_id)
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE cart_items ADD COLUMN IF NOT EXISTS selected_weight TEXT NOT NULL DEFAULT '';
+    ALTER TABLE cart_items ADD COLUMN IF NOT EXISTS unit_price DOUBLE PRECISION;
+    ALTER TABLE cart_items DROP CONSTRAINT IF EXISTS cart_items_cart_token_product_id_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS cart_items_token_prod_weight_idx ON cart_items (cart_token, product_id, selected_weight);
 
     CREATE TABLE IF NOT EXISTS orders (
       id SERIAL PRIMARY KEY,
@@ -163,6 +171,20 @@ async function initSchemaAndSeed(pool: Pool) {
       key TEXT PRIMARY KEY,
       value JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS user_addresses (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      label TEXT NOT NULL DEFAULT 'Home',
+      line1 TEXT NOT NULL,
+      line2 TEXT NOT NULL,
+      landmark TEXT NOT NULL,
+      city TEXT NOT NULL,
+      state TEXT NOT NULL,
+      pin_code TEXT NOT NULL,
+      is_default BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 

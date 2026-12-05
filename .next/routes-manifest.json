@@ -50,6 +50,14 @@
         "nxtPkey": "nxtPkey"
       },
       "namedRegex": "^/api/uploads/(?<nxtPkey>.+?)(?:/)?$"
+    },
+    {
+      "page": "/packet-teas/[slug]",
+      "regex": "^/packet\\-teas/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPslug": "nxtPslug"
+      },
+      "namedRegex": "^/packet\\-teas/(?<nxtPslug>[^/]+?)(?:/)?$"
     }
   ],
   "staticRoutes": [
@@ -106,6 +114,12 @@
       "regex": "^/admin/stock(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/admin/stock(?:/)?$"
+    },
+    {
+      "page": "/admin/users",
+      "regex": "^/admin/users(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/users(?:/)?$"
     },
     {
       "page": "/cart",

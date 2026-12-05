@@ -5,20 +5,55 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Check, Leaf, ShoppingBag, User } from "lucide-react";
 import { useCart } from "./CartContext";
+import { DEFAULT_SITE_CONTENT } from "@/lib/default-content";
+
+let cachedAuthState: { fetched: boolean; user: { name: string; role: string } | null } = {
+  fetched: false,
+  user: null,
+};
+
+let cachedBrandState: {
+  fetched: boolean;
+  brand: typeof DEFAULT_SITE_CONTENT.brand;
+} = {
+  fetched: false,
+  brand: DEFAULT_SITE_CONTENT.brand,
+};
 
 export function Header() {
   const pathname = usePathname();
   const { totalCount, lastAddedName } = useCart();
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
+  const [user, setUser] = useState<{ name: string; role: string } | null>(cachedAuthState.user);
+  const [brand, setBrand] = useState(cachedBrandState.brand);
   const [bump, setBump] = useState(false);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.user) setUser(data.user);
-      })
-      .catch(() => {});
+    const shouldRefreshAuth =
+      !cachedAuthState.fetched ||
+      pathname === "/account" ||
+      pathname.startsWith("/admin");
+    if (shouldRefreshAuth) {
+      fetch("/api/auth/me")
+        .then((r) => r.json())
+        .then((data) => {
+          const nextUser = data?.user || null;
+          cachedAuthState = { fetched: true, user: nextUser };
+          setUser(nextUser);
+        })
+        .catch(() => {});
+    }
+
+    if (!cachedBrandState.fetched || pathname.startsWith("/admin/content")) {
+      fetch("/api/content")
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.content?.brand) {
+            cachedBrandState = { fetched: true, brand: data.content.brand };
+            setBrand(data.content.brand);
+          }
+        })
+        .catch(() => {});
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -39,15 +74,23 @@ export function Header() {
       <header className="sticky top-0 z-40 border-b border-[#D8D2C5] bg-[#FAF6EE]/95 backdrop-blur-sm transition-shadow">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#13342F] text-[#FAF6EE] transition-transform duration-300 group-hover:scale-105 group-hover:rotate-6">
-              <Leaf className="h-4 w-4" />
-            </div>
+            {brand.logo_url ? (
+              <img
+                src={brand.logo_url}
+                alt={brand.name || "Kuwoli"}
+                className="h-9 w-9 rounded-full border border-[#D8D2C5] bg-white object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+            ) : (
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#13342F] text-[#FAF6EE] transition-transform duration-300 group-hover:scale-105 group-hover:rotate-6">
+                <Leaf className="h-4 w-4" />
+              </div>
+            )}
             <div className="leading-tight">
               <div className="font-serif-display text-lg font-semibold tracking-tight text-[#13342F]">
-                Kuwoli
+                {brand.name || "Kuwoli"}
               </div>
               <div className="font-mono-label text-[10px] tracking-[0.14em] text-[#5C6B67]">
-                JAGRITEE · ASSAM
+                {brand.tagline || "JAGRITEE · ASSAM"}
               </div>
             </div>
           </Link>
@@ -72,16 +115,8 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            {user?.role === "admin" && (
-              <Link
-                href="/admin"
-                className="hidden sm:inline-flex items-center rounded border border-[#13342F] px-3 py-1.5 font-mono-label text-[11px] tracking-[0.08em] text-[#13342F] hover:bg-[#13342F] hover:text-[#FAF6EE] transition-all active:scale-95"
-              >
-                ADMIN
-              </Link>
-            )}
             <Link
-              href="/account"
+              href={user?.role === "admin" ? "/admin" : "/account"}
               className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 font-mono-label text-[11px] tracking-[0.08em] transition-all active:scale-95 ${
                 pathname === "/account"
                   ? "border-[#994828] text-[#994828] bg-[#994828]/5"

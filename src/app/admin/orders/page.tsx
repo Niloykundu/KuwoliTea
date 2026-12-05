@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, FileText, Hourglass, Package, Search, Truck } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
+import { formatINR } from "@/lib/currency";
 
 interface OrderItem {
   product_name: string;
@@ -206,7 +207,7 @@ export default function AdminOrdersPage() {
                         <td className="py-3.5 pr-3 font-medium">{o.customer_name}</td>
                         <td className="py-3.5 pr-3 text-[#4C5C58]">{itemsText}</td>
                         <td className="font-mono-label py-3.5 pr-3 font-semibold">
-                          ${o.total.toFixed(2)}
+                          {formatINR(o.total)}
                         </td>
                         <td className="py-3.5">
                           <span
@@ -279,7 +280,7 @@ export default function AdminOrdersPage() {
                     ORDER TOTAL
                   </span>
                   <span className="font-serif-display text-2xl font-semibold">
-                    ${selected.total.toFixed(2)}
+                    {formatINR(selected.total)}
                   </span>
                 </div>
 

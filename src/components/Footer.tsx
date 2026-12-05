@@ -22,12 +22,14 @@ export function Footer({
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [brand, setBrand] = useState(DEFAULT_SITE_CONTENT.footer_brand);
+  const [siteBrand, setSiteBrand] = useState(DEFAULT_SITE_CONTENT.brand);
 
   useEffect(() => {
     fetch("/api/content")
       .then((r) => r.json())
       .then((d) => {
         if (d?.content?.footer_brand) setBrand(d.content.footer_brand);
+        if (d?.content?.brand) setSiteBrand(d.content.brand);
       })
       .catch(() => {});
   }, []);
@@ -57,6 +59,13 @@ export function Footer({
       {variant === "with-form" ? (
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-12">
           <div className="md:col-span-5">
+            {siteBrand.logo_url && (
+              <img
+                src={siteBrand.logo_url}
+                alt={siteBrand.name || "Kuwoli"}
+                className="mb-3 h-11 w-11 rounded-full border border-[#2B534D] bg-white object-cover"
+              />
+            )}
             <div className="font-mono-label text-[11px] tracking-[0.14em] text-[#D8EAE9]/70">
               {brand.eyebrow}
             </div>
@@ -169,9 +178,6 @@ export function Footer({
             </Link>
             <Link href="/contact" className="hover:text-white">
               CONTACT
-            </Link>
-            <Link href="/admin" className="hover:text-[#DDA23F]">
-              ADMIN
             </Link>
           </div>
         </div>

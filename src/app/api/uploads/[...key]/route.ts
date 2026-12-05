@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { downloadObject } from "@/lib/storage";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ key: string[] }> }
 ) {
   const { key } = await context.params;
@@ -12,12 +12,23 @@ export async function GET(
   }
 
   try {
-    const { bytes, contentType } = await downloadObject(objectKey);
+    const { bytes, contentType, etag } = await downloadObject(objectKey);
+
+    if (req.headers.get("if-none-match") === etag) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    }
 
     return new NextResponse(Buffer.from(bytes), {
       status: 200,
       headers: {
         "Content-Type": contentType,
+        ETag: etag,
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });

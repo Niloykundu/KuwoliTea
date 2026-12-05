@@ -125,22 +125,37 @@ export default function AdminContentPage() {
     fieldId: string,
     label: string,
     value: string,
-    onChange: (url: string) => void
+    onChange: (url: string) => void,
+    recommendedSize?: string
   ) => (
     <div>
-      <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-        {label}
-      </label>
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+        <label className="font-mono-label block text-[10px] text-[#5C6B67]">
+          {label}
+        </label>
+        {recommendedSize && (
+          <span className="font-mono-label text-[10px] text-[#994828]">
+            {recommendedSize}
+          </span>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
-        <img
-          src={value}
-          alt={label}
-          className="h-14 w-20 rounded border border-[#D8D2C5] bg-[#F3EFE6] object-cover"
-        />
+        {value ? (
+          <img
+            src={value}
+            alt={label}
+            className="h-14 w-20 rounded border border-[#D8D2C5] bg-[#F3EFE6] object-cover"
+          />
+        ) : (
+          <div className="flex h-14 w-20 items-center justify-center rounded border border-dashed border-[#D8D2C5] bg-[#FAF6EE] font-mono-label text-[9px] text-[#5C6B67]">
+            NONE
+          </div>
+        )}
         <input
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          placeholder="https://... or /api/uploads/..."
           className="flex-1 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 font-mono-label text-[11px]"
         />
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#13342F] bg-white px-3 py-2 font-mono-label text-[10px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white">
@@ -184,7 +199,7 @@ export default function AdminContentPage() {
           {(
             [
               { id: "slides", label: "HERO SLIDES" },
-              { id: "home", label: "HOME & FOOTER" },
+              { id: "home", label: "BRAND, HOME & FOOTER" },
               { id: "estate", label: "OUR ESTATE" },
               { id: "contact", label: "CONTACT & FAQ" },
               { id: "inquiries", label: `INQUIRIES (${inquiries.length})` },
@@ -360,7 +375,8 @@ export default function AdminContentPage() {
                           prev.map((x) =>
                             x.id === s.id ? { ...x, image_url: url } : x
                           )
-                        )
+                        ),
+                      "Recommended: 1200 × 900 px (4:3 landscape, JPG/PNG/WebP)"
                     )}
                   </div>
                 </div>
@@ -371,6 +387,72 @@ export default function AdminContentPage() {
 
         {tab === "home" && (
           <div className="space-y-6">
+            <Reveal>
+              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+                <div className="flex items-center justify-between border-b border-[#E6E0D4] pb-3">
+                  <div>
+                    <h2 className="font-serif-display text-lg font-semibold">
+                      Website Logo &amp; Brand Identity
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#5C6B67]">
+                      Displayed in the top navigation bar and footer across the store.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => saveSection("brand", "Brand & Logo")}
+                    disabled={savingKey === "brand"}
+                    className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold text-white hover:bg-[#1B463F]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>{savingKey === "brand" ? "SAVING..." : "SAVE BRAND & LOGO"}</span>
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-4">
+                  {renderImagePicker(
+                    "site-brand-logo",
+                    "WEBSITE LOGO IMAGE",
+                    content.brand?.logo_url || "",
+                    (url) => updateField("brand", "logo_url", url),
+                    "Recommended: 256 × 256 px (1:1 square, PNG/SVG/WebP)"
+                  )}
+                  {content.brand?.logo_url && (
+                    <button
+                      type="button"
+                      onClick={() => updateField("brand", "logo_url", "")}
+                      className="font-mono-label text-[10px] text-[#994828] hover:underline"
+                    >
+                      REMOVE CUSTOM LOGO (USE DEFAULT LEAF ICON)
+                    </button>
+                  )}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                        BRAND NAME
+                      </label>
+                      <input
+                        type="text"
+                        value={content.brand?.name || ""}
+                        onChange={(e) => updateField("brand", "name", e.target.value)}
+                        className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                        BRAND TAGLINE
+                      </label>
+                      <input
+                        type="text"
+                        value={content.brand?.tagline || ""}
+                        onChange={(e) => updateField("brand", "tagline", e.target.value)}
+                        className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Reveal>
+
             <Reveal>
               <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
                 <div className="flex items-center justify-between border-b border-[#E6E0D4] pb-3">
@@ -441,13 +523,15 @@ export default function AdminContentPage() {
                     "home-about-img",
                     "ABOUT SECTION IMAGE",
                     content.home_story.about_image_url,
-                    (url) => updateField("home_story", "about_image_url", url)
+                    (url) => updateField("home_story", "about_image_url", url),
+                    "Recommended: 1400 × 900 px (3:2 landscape, JPG/PNG/WebP)"
                   )}
                   {renderImagePicker(
                     "home-pillars-img",
                     "PILLARS SECTION IMAGE",
                     content.home_story.pillars_image_url,
-                    (url) => updateField("home_story", "pillars_image_url", url)
+                    (url) => updateField("home_story", "pillars_image_url", url),
+                    "Recommended: 1000 × 1000 px (1:1 square, JPG/PNG/WebP)"
                   )}
                 </div>
 
@@ -658,7 +742,8 @@ export default function AdminContentPage() {
                   "estate-hero-img",
                   "ESTATE HERO IMAGE",
                   content.estate_page.hero_image_url,
-                  (url) => updateField("estate_page", "hero_image_url", url)
+                  (url) => updateField("estate_page", "hero_image_url", url),
+                  "Recommended: 1600 × 900 px (16:9 wide landscape, JPG/PNG/WebP)"
                 )}
               </div>
 
@@ -706,7 +791,8 @@ export default function AdminContentPage() {
                     "estate-story1-img",
                     "STORY 1 IMAGE",
                     content.estate_page.story1_image_url,
-                    (url) => updateField("estate_page", "story1_image_url", url)
+                    (url) => updateField("estate_page", "story1_image_url", url),
+                    "Recommended: 1200 × 900 px (4:3 landscape, JPG/PNG/WebP)"
                   )}
                 </div>
 
@@ -727,7 +813,8 @@ export default function AdminContentPage() {
                     "estate-story2-img",
                     "STORY 2 IMAGE",
                     content.estate_page.story2_image_url,
-                    (url) => updateField("estate_page", "story2_image_url", url)
+                    (url) => updateField("estate_page", "story2_image_url", url),
+                    "Recommended: 1200 × 900 px (4:3 landscape, JPG/PNG/WebP)"
                   )}
                 </div>
               </div>
@@ -816,7 +903,8 @@ export default function AdminContentPage() {
                   "contact-estate-img",
                   "CONTACT ESTATE PHOTO",
                   content.contact_page.estate_image_url,
-                  (url) => updateField("contact_page", "estate_image_url", url)
+                  (url) => updateField("contact_page", "estate_image_url", url),
+                  "Recommended: 1200 × 900 px (4:3 landscape, JPG/PNG/WebP)"
                 )}
               </div>
 

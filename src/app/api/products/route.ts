@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { getPublishedProducts, invalidateDataCache } from "@/lib/data-cache";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -10,13 +11,36 @@ export async function GET(req: NextRequest) {
   const sort = searchParams.get("sort") || "featured";
   const includeDrafts = searchParams.get("includeDrafts") === "true";
 
+  if (!includeDrafts && !status) {
+    let rows = await getPublishedProducts();
+    if (category && category !== "ALL BLENDS" && category !== "All Blends") {
+      const catLower = category.toLowerCase();
+      rows = rows.filter((p) => p.category.toLowerCase() === catLower);
+    }
+    if (search) {
+      const q = search.toLowerCase();
+      rows = rows.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.tasting_notes.toLowerCase().includes(q)
+      );
+    }
+    if (sort === "price-asc") {
+      rows = [...rows].sort((a, b) => a.price - b.price);
+    } else if (sort === "price-desc") {
+      rows = [...rows].sort((a, b) => b.price - a.price);
+    } else if (sort === "newest") {
+      rows = [...rows].sort((a, b) => b.id - a.id);
+    }
+    return NextResponse.json({ products: rows });
+  }
+
   const pool = await ensureDb();
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 
-  if (!includeDrafts && !status) {
-    conditions.push("status = 'PUBLISHED'");
-  } else if (status && status !== "ALL") {
+  if (status && status !== "ALL") {
     params.push(status);
     conditions.push(`status = $${params.length}`);
   }
@@ -62,9 +86,12 @@ export async function POST(req: NextRequest) {
     stock,
     low_stock_threshold,
     tasting_notes,
+    description,
     water_temp,
     steep_time,
     image_url,
+    images,
+    quantity_options,
     status,
     lot_code,
     badge,
@@ -73,6 +100,24 @@ export async function POST(req: NextRequest) {
   if (!name || !sku || !category || !weight || price === undefined) {
     return NextResponse.json({ error: "Missing required blend fields" }, { status: 400 });
   }
+
+  const normalizedImages: string[] = Array.isArray(images)
+    ? images.map((u: unknown) => String(u).trim()).filter(Boolean)
+    : [];
+  const primaryImage =
+    normalizedImages[0] || image_url || "/api/uploads/packets/kuwoli-classic.jpg";
+  if (normalizedImages.length === 0) {
+    normalizedImages.push(primaryImage);
+  }
+
+  const normalizedOptions = Array.isArray(quantity_options)
+    ? quantity_options
+        .map((o: { label?: string; price?: number }) => ({
+          label: String(o?.label || "").trim(),
+          price: Number(o?.price),
+        }))
+        .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0)
+    : [];
 
   const pool = await ensureDb();
   const slug = String(name)
@@ -84,9 +129,9 @@ export async function POST(req: NextRequest) {
     const res = await pool.query(
       `INSERT INTO products (
         slug, sku, name, subtitle, category, badge, origin, weight, price,
-        stock, low_stock_threshold, lot_code, tasting_notes, water_temp, steep_time,
-        brew_profile, image_url, status, featured_order
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,50)
+        stock, low_stock_threshold, lot_code, tasting_notes, description, water_temp, steep_time,
+        brew_profile, image_url, images, quantity_options, status, featured_order
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21,50)
       RETURNING *`,
       [
         `${slug}-${Date.now().toString().slice(-4)}`,
@@ -102,14 +147,18 @@ export async function POST(req: NextRequest) {
         Number(low_stock_threshold ?? 35),
         lot_code || "#AS-26",
         tasting_notes || "Single-origin Upper Assam leaf packed fresh within 48 hours.",
+        description || tasting_notes || "Single-origin Upper Assam leaf packed fresh within 48 hours.",
         water_temp || "95°C / 203°F",
         steep_time || "3–4 minutes",
         `${steep_time || "3–4 Min"} Steep`,
-        image_url || "/api/uploads/packets/kuwoli-classic.jpg",
+        primaryImage,
+        JSON.stringify(normalizedImages),
+        JSON.stringify(normalizedOptions),
         status === "DRAFT" ? "DRAFT" : "PUBLISHED",
       ]
     );
 
+    invalidateDataCache("products");
     return NextResponse.json({ product: res.rows[0] }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

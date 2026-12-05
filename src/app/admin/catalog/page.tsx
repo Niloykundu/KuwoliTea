@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
+import { formatINR } from "@/lib/currency";
 
 interface Product {
   id: number;
@@ -49,7 +50,7 @@ export default function AdminCatalogPage() {
       const res = await fetch(`/api/products/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priceDelta: 1 }),
+        body: JSON.stringify({ priceDelta: 10 }),
       });
       if (res.ok) await loadProducts();
     } finally {
@@ -161,7 +162,7 @@ export default function AdminCatalogPage() {
                     {p.name}
                   </h2>
                   <span className="font-mono-label text-sm font-semibold text-[#994828]">
-                    ${p.price.toFixed(2)}
+                    {formatINR(p.price)}
                   </span>
                 </div>
                 <p className="mt-2 line-clamp-2 text-xs text-[#4C5C58]">
@@ -185,7 +186,7 @@ export default function AdminCatalogPage() {
                     onClick={() => handleAdjustPrice(p.id)}
                     className="rounded border border-[#D8D2C5] px-3 py-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:border-[#13342F]"
                   >
-                    {adjustingId === p.id ? "SAVING..." : "ADJUST +$1"}
+                    {adjustingId === p.id ? "SAVING..." : "ADJUST +₹10"}
                   </button>
                 </div>
               </div>

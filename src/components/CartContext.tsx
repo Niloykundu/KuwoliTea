@@ -7,6 +7,7 @@ export interface CartItem {
   name: string;
   sku: string;
   weight: string;
+  selected_weight?: string;
   category: string;
   price: number;
   image_url: string;
@@ -19,8 +20,8 @@ interface CartContextValue {
   subtotal: number;
   lastAddedName: string | null;
   addItem: (item: Omit<CartItem, "quantity">, qty?: number) => void;
-  updateQuantity: (productId: number, quantity: number) => void;
-  removeItem: (productId: number) => void;
+  updateQuantity: (productId: number, quantity: number, selectedWeight?: string) => void;
+  removeItem: (productId: number, selectedWeight?: string) => void;
   clearCart: () => void;
 }
 
@@ -71,27 +72,35 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = (item: Omit<CartItem, "quantity">, qty = 1) => {
     playAddToCartSound();
+    const weightKey = item.selected_weight ?? "";
     setItems((prev) => {
-      const existing = prev.find((i) => i.product_id === item.product_id);
+      const existing = prev.find(
+        (i) => i.product_id === item.product_id && (i.selected_weight ?? "") === weightKey
+      );
       if (existing) {
         return prev.map((i) =>
-          i.product_id === item.product_id
+          i.product_id === item.product_id && (i.selected_weight ?? "") === weightKey
             ? { ...i, quantity: i.quantity + qty }
             : i
         );
       }
-      return [...prev, { ...item, quantity: qty }];
+      return [...prev, { ...item, selected_weight: weightKey, quantity: qty }];
     });
 
-    setLastAddedName(item.name);
+    setLastAddedName(`${item.name} (${item.weight})`);
     setTimeout(() => {
-      setLastAddedName((curr) => (curr === item.name ? null : curr));
+      setLastAddedName((curr) => (curr === `${item.name} (${item.weight})` ? null : curr));
     }, 2400);
 
     fetch("/api/cart", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product_id: item.product_id, quantity: qty }),
+      body: JSON.stringify({
+        product_id: item.product_id,
+        quantity: qty,
+        selected_weight: weightKey,
+        unit_price: item.price,
+      }),
     })
       .then((r) => r.json())
       .then((data) => {
@@ -100,22 +109,25 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .catch(() => { });
   };
 
-  const updateQuantity = (productId: number, quantity: number) => {
+  const updateQuantity = (productId: number, quantity: number, selectedWeight?: string) => {
     if (quantity <= 0) {
-      removeItem(productId);
+      removeItem(productId, selectedWeight);
       return;
     }
 
     setItems((prev) =>
       prev.map((i) =>
-        i.product_id === productId ? { ...i, quantity } : i
+        i.product_id === productId &&
+        (selectedWeight === undefined || (i.selected_weight ?? "") === selectedWeight)
+          ? { ...i, quantity }
+          : i
       )
     );
 
     fetch("/api/cart", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product_id: productId, quantity }),
+      body: JSON.stringify({ product_id: productId, quantity, selected_weight: selectedWeight }),
     })
       .then((r) => r.json())
       .then((data) => {
@@ -124,10 +136,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .catch(() => { });
   };
 
-  const removeItem = (productId: number) => {
-    setItems((prev) => prev.filter((i) => i.product_id !== productId));
+  const removeItem = (productId: number, selectedWeight?: string) => {
+    setItems((prev) =>
+      prev.filter(
+        (i) =>
+          !(
+            i.product_id === productId &&
+            (selectedWeight === undefined || (i.selected_weight ?? "") === selectedWeight)
+          )
+      )
+    );
 
-    fetch(`/api/cart?productId=${productId}`, { method: "DELETE" })
+    const qs =
+      selectedWeight !== undefined
+        ? `?productId=${productId}&selectedWeight=${encodeURIComponent(selectedWeight)}`
+        : `?productId=${productId}`;
+    fetch(`/api/cart${qs}`, { method: "DELETE" })
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.items)) setItems(data.items);
