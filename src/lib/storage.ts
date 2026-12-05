@@ -26,7 +26,10 @@ declare global {
 
 const DNS_TTL_MS = 5 * 60 * 1000;
 const MAX_OBJECT_CACHE_ENTRIES = 60;
-const DISK_CACHE_DIR = path.join(process.cwd(), ".kuwoli-cache", "uploads");
+const DISK_CACHE_DIR =
+  process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+    ? "/tmp/.kuwoli-cache/uploads"
+    : path.join(process.cwd(), ".kuwoli-cache", "uploads");
 
 function diskCachePaths(key: string) {
   const hash = crypto.createHash("sha1").update(key).digest("hex");
