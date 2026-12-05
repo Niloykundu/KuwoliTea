@@ -1,0 +1,38 @@
+{
+  "name": "kuwoli-tea",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-presigned-post": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
+    "@neondatabase/serverless": "^1.2.2",
+    "@types/pg": "^8.23.1",
+    "bcryptjs": "^2.4.3",
+    "files-sdk": "^3.2.1",
+    "lucide-react": "^0.469.0",
+    "next": "^15.3.0",
+    "pg": "^8.23.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^15.3.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0"
+  }
+}

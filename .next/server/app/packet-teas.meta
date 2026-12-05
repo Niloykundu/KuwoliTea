@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/packet-teas/layout,_N_T_/packet-teas/page,_N_T_/packet-teas"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/017ed3dc0e04677ed268c3588b1804446a06c1c5bee527d19a5d9d594583ff2b/$/packet-teas",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/packet-teas/page"
+    },
+    "isFallback": false
+  }
+}

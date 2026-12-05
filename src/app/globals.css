@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+:root {
+  --kuwoli-green: #13342f;
+  --kuwoli-green-dark: #0e2824;
+  --kuwoli-cream: #faf6ee;
+  --kuwoli-sand: #f3efe6;
+  --kuwoli-amber: #dda23f;
+  --kuwoli-rust: #994828;
+  --kuwoli-sage: #d8eae9;
+  --kuwoli-border: #d8d2c5;
+}
+
+body {
+  background-color: var(--kuwoli-cream);
+  color: var(--kuwoli-green);
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-serif-display {
+  font-family: "Fraunces", Georgia, serif;
+}
+
+.font-mono-label {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes cartBump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.32);
+  }
+  65% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes checkPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes steamRise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(1.15);
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-in {
+  animation: slideFadeIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-cart-bump {
+  animation: cartBump 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-check-pop {
+  animation: checkPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-steam {
+  animation: steamRise 1.6s ease-in-out infinite;
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-slide-in,
+  .animate-cart-bump,
+  .animate-check-pop,
+  .animate-steam,
+  .animate-toast-in {
+    animation: none !important;
+  }
+}
