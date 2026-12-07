@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Save, Upload } from "lucide-react";
+import { Check, Plus, Save, Trash2, Upload } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
 import { DEFAULT_SITE_CONTENT, SiteContent } from "@/lib/default-content";
@@ -40,6 +40,17 @@ export default function AdminContentPage() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [showNewSlideForm, setShowNewSlideForm] = useState(false);
+  const [newSlide, setNewSlide] = useState({
+    slide_tag: "",
+    origin_tag: "UPPER ASSAM",
+    title: "",
+    description: "",
+    sku: "KW-TEA-250",
+    batch_label: "250g · 100% Assam",
+    image_url: "/api/uploads/packets/kuwoli-tea-packet.jpg",
+    tab_label: "",
+  });
 
   useEffect(() => {
     fetch("/api/slides")
@@ -76,6 +87,56 @@ export default function AdminContentPage() {
       }
     } finally {
       setUploadingField(null);
+    }
+  };
+
+  const openNewSlideForm = () => {
+    const nextNum = slides.length + 1;
+    setNewSlide({
+      slide_tag: `SLIDE 0${nextNum} · FEATURED`,
+      origin_tag: "UPPER ASSAM",
+      title: "",
+      description: "",
+      sku: "KW-TEA-250",
+      batch_label: "250g · 100% Assam",
+      image_url: "/api/uploads/packets/kuwoli-tea-packet.jpg",
+      tab_label: `Slide 0${nextNum}`,
+    });
+    setShowNewSlideForm(true);
+  };
+
+  const createSlide = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSlide.title.trim()) return;
+    setSavingKey("add-slide");
+    try {
+      const res = await fetch("/api/slides", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newSlide),
+      });
+      const data = await res.json();
+      if (res.ok && data?.slide) {
+        setSlides((prev) => [...prev, data.slide]);
+        setShowNewSlideForm(false);
+        flashSaved(`Added "${data.slide.title}"`);
+      }
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const deleteSlide = async (id: number, title: string) => {
+    if (!confirm(`Delete slide "${title}"?`)) return;
+    setSavingKey(`del-${id}`);
+    try {
+      const res = await fetch(`/api/slides?id=${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setSlides((prev) => prev.filter((s) => s.id !== id));
+        flashSaved("Deleted slide");
+      }
+    } finally {
+      setSavingKey(null);
     }
   };
 
@@ -223,23 +284,178 @@ export default function AdminContentPage() {
       <div className="space-y-6 p-6">
         {tab === "slides" && (
           <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#D8D2C5] bg-white px-5 py-4">
+              <div>
+                <div className="font-serif-display text-base font-semibold">
+                  Homepage Hero Carousel ({slides.length} Slide{slides.length === 1 ? "" : "s"})
+                </div>
+                <p className="text-xs text-[#5C6B67]">
+                  Add, edit, or remove slides shown in the homepage hero banner.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => (showNewSlideForm ? setShowNewSlideForm(false) : openNewSlideForm())}
+                className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#FAF6EE] hover:bg-[#1B463F]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{showNewSlideForm ? "CLOSE FORM" : "ADD HERO SLIDE"}</span>
+              </button>
+            </div>
+
+            {showNewSlideForm && (
+              <form
+                onSubmit={createSlide}
+                className="rounded-lg border-2 border-[#13342F] bg-white p-6 space-y-4"
+              >
+                <div className="flex items-center justify-between border-b border-[#E6E0D4] pb-3">
+                  <h2 className="font-serif-display text-lg font-semibold text-[#13342F]">
+                    New Hero Slide Details
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewSlideForm(false)}
+                      className="rounded border border-[#D8D2C5] px-3 py-1.5 font-mono-label text-[10px] text-[#5C6B67] hover:border-[#13342F]"
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingKey === "add-slide"}
+                      className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-1.5 font-mono-label text-[10px] font-semibold text-white hover:bg-[#1B463F] disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{savingKey === "add-slide" ? "CREATING..." : "CREATE SLIDE"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                      SLIDE TITLE *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Kuwoli Trial Pack"
+                      value={newSlide.title}
+                      onChange={(e) => setNewSlide((p) => ({ ...p, title: e.target.value }))}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                      TAB LABEL
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Trial Pack"
+                      value={newSlide.tab_label}
+                      onChange={(e) => setNewSlide((p) => ({ ...p, tab_label: e.target.value }))}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                      SLIDE TAG
+                    </label>
+                    <input
+                      type="text"
+                      value={newSlide.slide_tag}
+                      onChange={(e) => setNewSlide((p) => ({ ...p, slide_tag: e.target.value }))}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                      ORIGIN TAG
+                    </label>
+                    <input
+                      type="text"
+                      value={newSlide.origin_tag}
+                      onChange={(e) => setNewSlide((p) => ({ ...p, origin_tag: e.target.value }))}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                      BATCH LABEL
+                    </label>
+                    <input
+                      type="text"
+                      value={newSlide.batch_label}
+                      onChange={(e) => setNewSlide((p) => ({ ...p, batch_label: e.target.value }))}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                      LINKED PRODUCT SKU
+                    </label>
+                    <input
+                      type="text"
+                      value={newSlide.sku}
+                      onChange={(e) => setNewSlide((p) => ({ ...p, sku: e.target.value }))}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 font-mono-label text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                    DESCRIPTION
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Short description shown on the hero slide..."
+                    value={newSlide.description}
+                    onChange={(e) => setNewSlide((p) => ({ ...p, description: e.target.value }))}
+                    className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] p-2.5 text-xs"
+                  />
+                </div>
+
+                {renderImagePicker(
+                  "new-slide-img",
+                  "SLIDE IMAGE",
+                  newSlide.image_url,
+                  (url) => setNewSlide((p) => ({ ...p, image_url: url })),
+                  "Recommended: 1200 × 900 px (4:3 landscape, JPG/PNG/WebP)"
+                )}
+              </form>
+            )}
+
             {slides.map((s, idx) => (
               <Reveal key={s.id} delay={idx * 80}>
                 <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
-                  <div className="flex items-center justify-between border-b border-[#E6E0D4] pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] pb-3">
                     <h2 className="font-serif-display text-lg font-semibold">
                       Slide 0{idx + 1}: {s.title}
                     </h2>
-                    <button
-                      onClick={() => saveSlide(s)}
-                      disabled={savingKey === `slide-${s.id}`}
-                      className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold text-white hover:bg-[#1B463F]"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      <span>
-                        {savingKey === `slide-${s.id}` ? "SAVING..." : "SAVE SLIDE"}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {slides.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deleteSlide(s.id, s.title)}
+                          disabled={savingKey === `del-${s.id}`}
+                          className="inline-flex items-center gap-1 rounded border border-[#994828]/40 bg-white px-3 py-2 font-mono-label text-[10px] font-semibold text-[#994828] hover:bg-[#994828] hover:text-white disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>DELETE</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => saveSlide(s)}
+                        disabled={savingKey === `slide-${s.id}`}
+                        className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold text-white hover:bg-[#1B463F]"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        <span>
+                          {savingKey === `slide-${s.id}` ? "SAVING..." : "SAVE SLIDE"}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-4 grid gap-4 sm:grid-cols-3">
