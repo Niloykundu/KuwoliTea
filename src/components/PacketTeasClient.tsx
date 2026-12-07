@@ -80,19 +80,19 @@ export function PacketTeasClient({
 
       {/* Dark Green Header Band */}
       <section className="bg-[#13342F] text-[#FAF6EE]">
-        <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 px-4 py-12 sm:flex-row sm:items-end sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 py-6 sm:flex-row sm:items-end sm:gap-6 sm:px-6 sm:py-12">
           <div>
-            <div className="font-mono-label text-[11px] tracking-[0.14em] text-[#DDA23F]">
+            <div className="font-mono-label text-[10px] tracking-[0.14em] text-[#DDA23F] sm:text-[11px]">
               JAGRITEE PRODUCTION · CATALOG
             </div>
-            <h1 className="mt-2 font-serif-display text-4xl font-semibold sm:text-5xl">
+            <h1 className="mt-1 font-serif-display text-2xl font-semibold sm:mt-2 sm:text-5xl">
               Assam Packet Teas
             </h1>
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#FAF6EE]/80">
+            <p className="mt-1.5 hidden max-w-xl text-sm leading-relaxed text-[#FAF6EE]/80 sm:block sm:mt-3">
               Small-batch gable-top tea packets sealed at source in Upper Assam. Choose your harvest flush, pack weight, and roast profile.
             </p>
           </div>
-          <div className="inline-flex items-center gap-3 rounded border border-[#2B534D] bg-[#163C36] px-4 py-3">
+          <div className="hidden items-center gap-3 rounded border border-[#2B534D] bg-[#163C36] px-4 py-3 sm:inline-flex">
             <Package className="h-4 w-4 text-[#DDA23F]" />
             <div>
               <div className="font-mono-label text-[10px] tracking-[0.12em] text-[#FAF6EE]/65">
@@ -108,15 +108,15 @@ export function PacketTeasClient({
 
       {/* Filter & Sort Bar */}
       <section className="border-b border-[#D8D2C5] bg-[#FAF6EE]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {categories.map((cat) => {
               const active = activeCategory === cat;
               return (
                 <button
                   key={cat}
                   onClick={() => setActiveCategory(cat)}
-                  className={`rounded-full px-4 py-1.5 font-mono-label text-[11px] tracking-[0.08em] transition-colors ${
+                  className={`shrink-0 rounded-full px-3.5 py-1 font-mono-label text-[10px] tracking-[0.08em] transition-colors sm:px-4 sm:py-1.5 sm:text-[11px] ${
                     active
                       ? "bg-[#13342F] text-[#FAF6EE]"
                       : "border border-[#D8D2C5] bg-white text-[#13342F] hover:border-[#13342F]"
@@ -128,44 +128,49 @@ export function PacketTeasClient({
             })}
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="font-mono-label text-[11px] tracking-[0.1em] text-[#5C6B67]">
-              SORT
+          <div className="flex items-center justify-between gap-2.5 sm:justify-end">
+            <span className="font-mono-label text-[10px] tracking-[0.1em] text-[#5C6B67] sm:hidden">
+              {products.length} ITEMS
             </span>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="rounded border border-[#D8D2C5] bg-white px-3 py-1.5 text-xs text-[#13342F] focus:border-[#13342F] focus:outline-none"
-            >
-              <option value="featured">Featured</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
-              <option value="newest">Newest Harvest</option>
-            </select>
+            <div className="flex items-center gap-2">
+              <span className="hidden font-mono-label text-[11px] tracking-[0.1em] text-[#5C6B67] sm:inline">
+                SORT
+              </span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                className="rounded border border-[#D8D2C5] bg-white px-2.5 py-1 text-xs text-[#13342F] focus:border-[#13342F] focus:outline-none sm:px-3 sm:py-1.5"
+              >
+                <option value="featured">Featured</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="newest">Newest Harvest</option>
+              </select>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Product Grid */}
-      <section className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 sm:px-6">
+      <section className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-6 sm:py-12">
         {products.length === 0 ? (
           <div className="rounded-lg border border-[#D8D2C5] bg-white p-12 text-center">
             <p className="font-serif-display text-xl">No blends found in this category.</p>
           </div>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-3">
             {products.map((p, idx) => (
               <Reveal key={p.id} delay={(idx % 3) * 100}>
-                <div className="group flex h-full flex-col justify-between rounded-lg border border-[#D8D2C5] bg-white p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+                <div className="group flex h-full flex-col justify-between rounded-lg border border-[#D8D2C5] bg-white p-2.5 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-4">
                 <Link href={`/packet-teas/${p.slug}`} className="block">
                   <div className="overflow-hidden rounded bg-[#F3EFE6]">
                     <img
                       src={p.image_url}
                       alt={p.name}
-                      className="h-56 w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="h-36 w-full object-cover transition-transform duration-500 group-hover:scale-105 sm:h-56"
                     />
                   </div>
-                  <div className="mt-4 flex items-center justify-between gap-2">
+                  <div className="mt-4 hidden items-center justify-between gap-2 sm:flex">
                     <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#5C6B67]">
                       {p.category.toUpperCase()}
                     </span>
@@ -175,33 +180,33 @@ export function PacketTeasClient({
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 flex items-baseline justify-between gap-2">
-                    <h2 className="font-serif-display text-xl font-semibold group-hover:text-[#994828] transition-colors">
+                  <div className="mt-2 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
+                    <h2 className="font-serif-display text-sm font-semibold leading-snug transition-colors group-hover:text-[#994828] sm:text-xl">
                       {p.name}
                     </h2>
-                    <span className="font-mono-label text-sm font-semibold text-[#994828]">
+                    <span className="font-mono-label text-xs font-semibold text-[#994828] sm:text-sm">
                       {formatINR(applyDiscount(p.price, p.discount_percent))}
                       {(p.discount_percent ?? 0) > 0 && (
-                        <span className="ml-1.5 text-[10px] text-[#5C6B67] line-through">
+                        <span className="ml-1 text-[10px] text-[#5C6B67] line-through">
                           {formatINR(p.price)}
                         </span>
                       )}
                     </span>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-[#4C5C58]">
+                  <p className="mt-2 hidden text-xs leading-relaxed text-[#4C5C58] sm:block">
                     {p.tasting_notes}
                   </p>
                 </Link>
 
-                <div className="mt-5 flex items-center justify-between border-t border-[#E6E0D4] pt-4">
-                  <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#5C6B67]">
-                    {p.weight} PACKET
+                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E6E0D4] pt-2.5 sm:mt-5 sm:pt-4">
+                  <span className="font-mono-label text-[9px] tracking-[0.08em] text-[#5C6B67] sm:text-[10px] sm:tracking-[0.12em]">
+                    {p.weight}
                   </span>
                   <button
                     onClick={() => handleAdd(p)}
-                    className="rounded bg-[#13342F] px-4 py-2 font-mono-label text-[11px] font-semibold tracking-[0.1em] text-[#FAF6EE] transition-all hover:bg-[#1B463F] active:scale-95"
+                    className="rounded bg-[#13342F] px-2.5 py-1.5 font-mono-label text-[9px] font-semibold tracking-[0.08em] text-[#FAF6EE] transition-all hover:bg-[#1B463F] active:scale-95 sm:px-4 sm:py-2 sm:text-[11px] sm:tracking-[0.1em]"
                   >
-                    {addedId === p.id ? "ADDED ✓" : "ADD TO CART"}
+                    {addedId === p.id ? "ADDED ✓" : "ADD"}
                   </button>
                 </div>
               </div>

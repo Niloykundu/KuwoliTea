@@ -120,6 +120,14 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            {user?.role === "admin" && (
+              <Link
+                href="/admin"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded border border-[#994828] bg-[#994828] px-3 py-1.5 font-mono-label text-[11px] font-semibold tracking-[0.08em] text-[#FAF6EE] transition-all hover:bg-[#b25531] active:scale-95"
+              >
+                <span>ADMIN</span>
+              </Link>
+            )}
             <Link
               href={user?.role === "admin" ? "/admin" : "/account"}
               className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 font-mono-label text-[11px] tracking-[0.08em] transition-all active:scale-95 ${
@@ -163,7 +171,13 @@ export function Header() {
         {mobileMenuOpen && (
           <nav className="border-t border-[#D8D2C5] bg-[#FAF6EE] px-4 py-3 md:hidden">
             <div className="flex flex-col gap-1">
-              {[{ href: "/", label: "HOME" }, ...navLinks].map((link) => {
+              {[
+                { href: "/", label: "HOME" },
+                ...navLinks,
+                ...(user?.role === "admin"
+                  ? [{ href: "/admin", label: "ADMIN DASHBOARD" }]
+                  : []),
+              ].map((link) => {
                 const active = pathname === link.href;
                 return (
                   <Link

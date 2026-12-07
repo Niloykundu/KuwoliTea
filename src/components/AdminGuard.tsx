@@ -101,7 +101,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="admin123"
+                placeholder="Enter password"
                 className="w-full rounded border border-[#D8D2C5] bg-white px-3 py-2 text-sm"
               />
             </div>
@@ -114,10 +114,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
             </button>
           </form>
 
-          <div className="mt-5 flex items-center justify-between border-t border-[#D8D2C5] pt-4 text-xs">
-            <span className="font-mono-label text-[10px] text-[#5C6B67]">
-              Demo: admin@kuwolitea.com / admin123
-            </span>
+          <div className="mt-5 flex items-center justify-end border-t border-[#D8D2C5] pt-4 text-xs">
             <Link href="/" className="font-semibold text-[#994828] hover:underline">
               Storefront →
             </Link>

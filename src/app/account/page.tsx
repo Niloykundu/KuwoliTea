@@ -839,14 +839,6 @@ export default function AccountPage() {
                 </>
               )}
             </div>
-
-            <div className="mt-4 rounded bg-[#FAF6EE] p-3 font-mono-label text-[10px] leading-relaxed text-[#5C6B67]">
-              DEMO ACCOUNTS:
-              <br />
-              Customer: ananya.baruah@example.com / kuwoli123
-              <br />
-              Estate Admin: admin@kuwolitea.com / admin123
-            </div>
           </div>
         )}
       </main>
