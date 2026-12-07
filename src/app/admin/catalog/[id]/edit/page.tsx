@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
-import { Reveal } from "@/components/Reveal";
-import { formatINR } from "@/lib/currency";
+import { formatINR, applyDiscount } from "@/lib/currency";
 
 const ARTWORK_OPTIONS = [
+  "/api/uploads/packets/kuwoli-tea-packet.jpg",
   "/api/uploads/packets/kuwoli-classic.jpg",
   "/api/uploads/packets/gold-reserve.jpg",
   "/api/uploads/packets/misty-green-leaf.jpg",
@@ -17,22 +17,38 @@ const ARTWORK_OPTIONS = [
   "/api/uploads/packets/assam-ritual-trio.jpg",
 ];
 
+type EditTab = "basics" | "images" | "description" | "advanced";
+
 export default function EditBlendPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<EditTab>("basics");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState("");
 
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [subtitle, setSubtitle] = useState("");
-  const [category, setCategory] = useState("Second Flush");
+  const [category, setCategory] = useState("Assam Origin Tea");
+  const [availableCategories, setAvailableCategories] = useState<string[]>([
+    "Assam Origin Tea",
+    "Trial Packs",
+    "Combo Packs",
+    "Second Flush",
+    "First Flush",
+    "Green & Spiced",
+    "Gift Sets",
+  ]);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
   const [badge, setBadge] = useState("");
   const [origin, setOrigin] = useState("");
   const [weight, setWeight] = useState("250G");
-  const [price, setPrice] = useState("14");
+  const [price, setPrice] = useState("100");
+  const [discountPercent, setDiscountPercent] = useState("0");
   const [stock, setStock] = useState("100");
   const [lowStockThreshold, setLowStockThreshold] = useState("35");
   const [lotCode, setLotCode] = useState("#AS-26");
@@ -43,7 +59,19 @@ export default function EditBlendPage() {
   const [brewProfile, setBrewProfile] = useState("");
   const [imageUrl, setImageUrl] = useState(ARTWORK_OPTIONS[0]);
   const [images, setImages] = useState<string[]>([ARTWORK_OPTIONS[0]]);
-  const [quantityOptions, setQuantityOptions] = useState<Array<{ label: string; price: string }>>([]);
+  const [quantityOptions, setQuantityOptions] = useState<
+    Array<{
+      label: string;
+      price: string;
+      pack_count?: string;
+      badge?: string;
+      image_url?: string;
+    }>
+  >([]);
+  const [isCombo, setIsCombo] = useState(false);
+  const [comboItems, setComboItems] = useState<
+    Array<{ name: string; weight: string; qty: string }>
+  >([]);
   const [status, setStatus] = useState<"PUBLISHED" | "DRAFT">("PUBLISHED");
 
   useEffect(() => {
@@ -52,17 +80,23 @@ export default function EditBlendPage() {
       .then((d) => {
         const p = d.product;
         if (!p) {
-          setError("Blend not found");
+          setError("Product not found");
           return;
         }
         setName(p.name || "");
         setSku(p.sku || "");
         setSubtitle(p.subtitle || "");
-        setCategory(p.category || "Second Flush");
+        setCategory(p.category || "Assam Origin Tea");
+        if (p.category) {
+          setAvailableCategories((prev) =>
+            Array.from(new Set([...prev, String(p.category).trim()]))
+          );
+        }
         setBadge(p.badge || "");
         setOrigin(p.origin || "");
         setWeight(p.weight || "250G");
-        setPrice(String(p.price ?? 480));
+        setPrice(String(p.price ?? 100));
+        setDiscountPercent(String(p.discount_percent ?? 0));
         setStock(String(p.stock ?? 0));
         setLowStockThreshold(String(p.low_stock_threshold ?? 35));
         setLotCode(p.lot_code || "#AS-26");
@@ -73,20 +107,56 @@ export default function EditBlendPage() {
         setBrewProfile(p.brew_profile || "");
         const primary = p.image_url || ARTWORK_OPTIONS[0];
         setImageUrl(primary);
-        const loadedImages: string[] = Array.isArray(p.images) && p.images.length > 0
-          ? p.images
-          : [primary];
+        const loadedImages: string[] =
+          Array.isArray(p.images) && p.images.length > 0 ? p.images : [primary];
         setImages(loadedImages);
         const loadedOpts = Array.isArray(p.quantity_options)
-          ? p.quantity_options.map((o: { label: string; price: number }) => ({
-              label: String(o.label || ""),
-              price: String(o.price ?? ""),
-            }))
+          ? p.quantity_options.map(
+              (o: {
+                label: string;
+                price: number;
+                pack_count?: number;
+                badge?: string;
+                image_url?: string;
+              }) => ({
+                label: String(o.label || ""),
+                price: String(o.price ?? ""),
+                pack_count: String(o.pack_count ?? "1"),
+                badge: String(o.badge ?? ""),
+                image_url: String(o.image_url ?? ""),
+              })
+            )
           : [];
         setQuantityOptions(loadedOpts);
+        setIsCombo(Boolean(p.is_combo));
+        setComboItems(
+          Array.isArray(p.combo_items)
+            ? p.combo_items.map(
+                (c: { name: string; weight: string; qty: number }) => ({
+                  name: String(c.name || ""),
+                  weight: String(c.weight || ""),
+                  qty: String(c.qty ?? "1"),
+                })
+              )
+            : []
+        );
         setStatus(p.status === "DRAFT" ? "DRAFT" : "PUBLISHED");
       })
       .finally(() => setLoading(false));
+
+    fetch("/api/products?includeDrafts=true")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.products)) {
+          const fromDb = d.products
+            .map((p: { category?: string }) => String(p.category || "").trim())
+            .filter(Boolean);
+          setAvailableCategories((prev) =>
+            Array.from(new Set([...prev, ...fromDb]))
+          );
+        }
+      })
+      .catch(() => {});
   }, [params.id]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -99,13 +169,19 @@ export default function EditBlendPage() {
       for (const file of files) {
         const formData = new FormData();
         formData.append("file", file);
-        const res = await fetch("/api/uploads", { method: "POST", body: formData });
+        const res = await fetch("/api/uploads", {
+          method: "POST",
+          body: formData,
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Upload failed");
         uploadedUrls.push(data.url);
       }
       setImages((prev) => {
-        const next = [...prev, ...uploadedUrls.filter((u) => !prev.includes(u))];
+        const next = [
+          ...prev,
+          ...uploadedUrls.filter((u) => !prev.includes(u)),
+        ];
         if (next[0]) setImageUrl(next[0]);
         return next;
       });
@@ -117,10 +193,7 @@ export default function EditBlendPage() {
   };
 
   const addGalleryImage = (url: string) => {
-    setImages((prev) => {
-      if (prev.includes(url)) return prev;
-      return [...prev, url];
-    });
+    setImages((prev) => (prev.includes(url) ? prev : [...prev, url]));
     if (!imageUrl) setImageUrl(url);
   };
 
@@ -133,19 +206,43 @@ export default function EditBlendPage() {
     setImages((prev) => {
       const next = prev.filter((u) => u !== url);
       if (imageUrl === url) {
-        setImageUrl(next[0] || ARTWORK_OPTIONS[0]);
+        setImageUrl(next[0] || "");
       }
-      return next.length > 0 ? next : [ARTWORK_OPTIONS[0]];
+      return next;
     });
+    setQuantityOptions((prev) =>
+      prev.map((opt) =>
+        opt.image_url === url ? { ...opt, image_url: "" } : opt
+      )
+    );
   };
 
   const handleSave = async () => {
     setSaving(true);
     setError("");
+    setSavedNotice(false);
     try {
-      const cleanedOptions = quantityOptions
-        .map((o) => ({ label: o.label.trim(), price: Number(o.price) }))
-        .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
+      const cleanedOptions = isCombo
+        ? []
+        : quantityOptions
+            .map((o) => ({
+              label: o.label.trim(),
+              price: Number(o.price),
+              pack_count: Math.max(1, Number(o.pack_count) || 1),
+              badge: (o.badge || "").trim(),
+              image_url: (o.image_url || "").trim(),
+            }))
+            .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
+
+      const cleanedComboItems = isCombo
+        ? comboItems
+            .map((c) => ({
+              name: c.name.trim(),
+              weight: c.weight.trim(),
+              qty: Math.max(1, Number(c.qty) || 1),
+            }))
+            .filter((c) => c.name)
+        : [];
 
       const res = await fetch(`/api/products/${params.id}`, {
         method: "PATCH",
@@ -159,6 +256,10 @@ export default function EditBlendPage() {
           origin,
           weight,
           price: Number(price),
+          discount_percent: Math.min(
+            90,
+            Math.max(0, Math.round(Number(discountPercent) || 0))
+          ),
           stock: Number(stock),
           low_stock_threshold: Number(lowStockThreshold),
           lot_code: lotCode,
@@ -170,12 +271,15 @@ export default function EditBlendPage() {
           image_url: images[0] || imageUrl,
           images,
           quantity_options: cleanedOptions,
+          is_combo: isCombo,
+          combo_items: cleanedComboItems,
           status,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to update blend");
-      router.push("/admin/catalog");
+      if (!res.ok) throw new Error(data.error || "Update failed");
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save");
     } finally {
@@ -189,9 +293,17 @@ export default function EditBlendPage() {
     router.push("/admin/catalog");
   };
 
+  const TABS: Array<{ id: EditTab; label: string }> = [
+    { id: "basics", label: "1. BASICS & PRICING" },
+    { id: "images", label: `2. IMAGES (${images.length})` },
+    { id: "description", label: "3. DESCRIPTION & BREW" },
+    { id: "advanced", label: "4. COMBO & VISIBILITY" },
+  ];
+
   return (
     <AdminGuard>
-      <div className="border-b border-[#D8D2C5] bg-white px-6 py-5">
+      {/* Top Bar */}
+      <div className="border-b border-[#D8D2C5] bg-white px-6 py-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
@@ -202,19 +314,24 @@ export default function EditBlendPage() {
             </Link>
             <div>
               <div className="font-mono-label text-[10px] tracking-[0.14em] text-[#994828]">
-                CATALOG · EDIT SKU
+                EDIT PRODUCT · {sku || "SKU"}
               </div>
               <h1 className="font-serif-display text-2xl font-semibold">
-                {loading ? "Loading..." : `Edit ${name}`}
+                {loading ? "Loading..." : name || "Untitled Product"}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {savedNotice && (
+              <span className="rounded-full bg-[#D8EAE9] px-3 py-1 font-mono-label text-[10px] font-semibold text-[#13342F]">
+                SAVED ✓
+              </span>
+            )}
             <button
               type="button"
               onClick={handleDelete}
-              className="inline-flex items-center gap-1.5 rounded border border-[#994828]/40 bg-white px-4 py-2 font-mono-label text-[11px] font-semibold tracking-[0.1em] text-[#994828] hover:bg-[#994828] hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded border border-[#994828]/40 bg-white px-3.5 py-2 font-mono-label text-[11px] font-semibold tracking-[0.08em] text-[#994828] hover:bg-[#994828] hover:text-white"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>DELETE</span>
@@ -230,6 +347,24 @@ export default function EditBlendPage() {
             </button>
           </div>
         </div>
+
+        {/* Simple 4-Step Tabs */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`rounded-full px-4 py-1.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] transition-colors ${
+                activeTab === t.id
+                  ? "bg-[#13342F] text-[#FAF6EE]"
+                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58] hover:border-[#13342F]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="p-6">
@@ -241,229 +376,386 @@ export default function EditBlendPage() {
 
         {!loading && (
           <div className="grid gap-6 lg:grid-cols-12">
-            <Reveal direction="left" className="space-y-6 lg:col-span-7">
-              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
-                <h2 className="font-serif-display text-lg font-semibold">
-                  Blend Identity
-                </h2>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      BLEND NAME
-                    </label>
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      SKU CODE
-                    </label>
-                    <input
-                      type="text"
-                      value={sku}
-                      onChange={(e) => setSku(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 font-mono-label text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      CATEGORY
-                    </label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    >
-                      <option>Second Flush</option>
-                      <option>First Flush</option>
-                      <option>Green &amp; Spiced</option>
-                      <option>Gift Sets</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      BADGE TAG
-                    </label>
-                    <input
-                      type="text"
-                      value={badge}
-                      onChange={(e) => setBadge(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      ORIGIN
-                    </label>
-                    <input
-                      type="text"
-                      value={origin}
-                      onChange={(e) => setOrigin(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      LOT CODE
-                    </label>
-                    <input
-                      type="text"
-                      value={lotCode}
-                      onChange={(e) => setLotCode(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 font-mono-label text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
-                <h2 className="font-serif-display text-lg font-semibold">
-                  Pricing &amp; Stock
-                </h2>
-                <div className="mt-4 grid gap-4 sm:grid-cols-4">
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      WEIGHT
-                    </label>
-                    <input
-                      type="text"
-                      value={weight}
-                      onChange={(e) => setWeight(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      PRICE (₹ INR)
-                    </label>
-                    <input
-                      type="number"
-                      step="1"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      STOCK
-                    </label>
-                    <input
-                      type="number"
-                      value={stock}
-                      onChange={(e) => setStock(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      LOW-STOCK ALERT
-                    </label>
-                    <input
-                      type="number"
-                      value={lowStockThreshold}
-                      onChange={(e) => setLowStockThreshold(e.target.value)}
-                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-                {/* Quantity / Pack Options Builder */}
-                <div className="mt-5 border-t border-[#E6E0D4] pt-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F]">
-                        QUANTITY / PACK OPTIONS (₹)
+            {/* Left Editor Column */}
+            <div className="space-y-6 lg:col-span-7">
+              {activeTab === "basics" && (
+                <div className="space-y-6">
+                  <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+                    <h2 className="font-serif-display text-lg font-semibold">
+                      Product Name, Category &amp; Price
+                    </h2>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          PRODUCT NAME
+                        </label>
+                        <input
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[#5C6B67]">
-                        Customers can choose from these pack sizes on the product page.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuantityOptions((prev) => [
-                          ...prev,
-                          { label: "500G", price: String(Number(price || 0) * 2) },
-                        ])
-                      }
-                      className="inline-flex items-center gap-1 rounded border border-[#13342F] px-2.5 py-1.5 font-mono-label text-[10px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>ADD OPTION</span>
-                    </button>
-                  </div>
 
-                  {quantityOptions.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      {quantityOptions.map((opt, idx) => (
-                        <div key={idx} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            placeholder="e.g. 100G, 250G, 500G"
-                            value={opt.label}
-                            onChange={(e) =>
-                              setQuantityOptions((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx ? { ...row, label: e.target.value } : row
-                                )
-                              )
-                            }
-                            className="flex-1 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                          />
-                          <input
-                            type="number"
-                            step="1"
-                            placeholder="Price in ₹"
-                            value={opt.price}
-                            onChange={(e) =>
-                              setQuantityOptions((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx ? { ...row, price: e.target.value } : row
-                                )
-                              )
-                            }
-                            className="w-32 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                          />
+                      <div>
+                        <div className="mb-1 flex items-center justify-between">
+                          <label className="font-mono-label block text-[10px] text-[#5C6B67]">
+                            HARVEST FLUSH / CATEGORY
+                          </label>
                           <button
                             type="button"
-                            onClick={() =>
-                              setQuantityOptions((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="rounded border border-[#D8D2C5] p-2 text-[#994828] hover:bg-[#994828] hover:text-white"
+                            onClick={() => setAddingCategory((v) => !v)}
+                            className="font-mono-label text-[10px] font-semibold text-[#994828] hover:underline"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            {addingCategory ? "CANCEL" : "+ ADD NEW"}
                           </button>
+                        </div>
+                        {addingCategory ? (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="e.g. Autumn Flush"
+                              value={newCategoryName}
+                              onChange={(e) => setNewCategoryName(e.target.value)}
+                              className="flex-1 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const trimmed = newCategoryName.trim();
+                                if (!trimmed) return;
+                                setAvailableCategories((prev) =>
+                                  Array.from(new Set([...prev, trimmed]))
+                                );
+                                setCategory(trimmed);
+                                setNewCategoryName("");
+                                setAddingCategory(false);
+                              }}
+                              className="rounded bg-[#13342F] px-3 py-2 font-mono-label text-[10px] font-semibold text-[#FAF6EE]"
+                            >
+                              USE
+                            </button>
+                          </div>
+                        ) : (
+                          <select
+                            value={category}
+                            onChange={(e) => setCategory(e.target.value)}
+                            className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                          >
+                            {availableCategories.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          DEFAULT PACK WEIGHT
+                        </label>
+                        <input
+                          type="text"
+                          value={weight}
+                          onChange={(e) => setWeight(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          STOCK (PACKETS)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={stock}
+                          onChange={(e) => setStock(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          {isCombo ? "COMBO OVERALL PRICE (₹ INR)" : "BASE PRICE (₹ INR)"}
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          value={price}
+                          onChange={(e) => setPrice(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          DISCOUNT (%)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="90"
+                          step="1"
+                          value={discountPercent}
+                          onChange={(e) => setDiscountPercent(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Pack Sizes / Multi-Pack Options (hidden for single-price Combo Packs) */}
+                  {!isCombo && (
+                  <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-serif-display text-lg font-semibold">
+                          Pack Sizes &amp; Multi-Pack Options (₹)
+                        </h2>
+                        <p className="mt-0.5 text-xs text-[#5C6B67]">
+                          Customers choose from these options on the product page.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuantityOptions((prev) => [
+                            ...prev,
+                            {
+                              label: "500g Pack",
+                              pack_count: "1",
+                              price: String(Math.round(Number(price || 100) * 1.9)),
+                              badge: "",
+                              image_url: "",
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 rounded bg-[#13342F] px-3 py-1.5 font-mono-label text-[10px] font-semibold text-white hover:bg-[#1B463F]"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>ADD PACK OPTION</span>
+                      </button>
+                    </div>
+
+                    {quantityOptions.length === 0 ? (
+                      <div className="mt-4 rounded border border-dashed border-[#D8D2C5] bg-[#FAF6EE] p-4 text-center text-xs text-[#5C6B67]">
+                        No extra pack options added — customers will order the default {weight} packet at {formatINR(Number(price || 0))}.
+                      </div>
+                    ) : (
+                      <div className="mt-4 space-y-3">
+                        {quantityOptions.map((opt, idx) => (
+                          <div
+                            key={idx}
+                            className="space-y-2 rounded border border-[#E6E0D4] bg-[#FAF6EE]/60 p-3"
+                          >
+                            <div className="grid grid-cols-12 items-center gap-2">
+                              <input
+                                type="text"
+                                placeholder="e.g. 250g Pack"
+                                value={opt.label}
+                                onChange={(e) =>
+                                  setQuantityOptions((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx ? { ...row, label: e.target.value } : row
+                                    )
+                                  )
+                                }
+                                className="col-span-5 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                              />
+                              <input
+                                type="number"
+                                step="1"
+                                placeholder="₹ Price"
+                                value={opt.price}
+                                onChange={(e) =>
+                                  setQuantityOptions((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx ? { ...row, price: e.target.value } : row
+                                    )
+                                  )
+                                }
+                                className="col-span-3 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Tag (Popular)"
+                                value={opt.badge || ""}
+                                onChange={(e) =>
+                                  setQuantityOptions((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx ? { ...row, badge: e.target.value } : row
+                                    )
+                                  )
+                                }
+                                className="col-span-3 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setQuantityOptions((prev) =>
+                                    prev.filter((_, i) => i !== idx)
+                                  )
+                                }
+                                className="col-span-1 flex justify-center rounded border border-[#D8D2C5] bg-white p-2 text-[#994828] hover:bg-[#994828] hover:text-white"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <img
+                                src={opt.image_url || images[0] || imageUrl || ARTWORK_OPTIONS[0]}
+                                alt={opt.label || "Option"}
+                                className="h-8 w-8 rounded border border-[#D8D2C5] bg-white object-cover"
+                              />
+                              <select
+                                value={opt.image_url || ""}
+                                onChange={(e) =>
+                                  setQuantityOptions((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx ? { ...row, image_url: e.target.value } : row
+                                    )
+                                  )
+                                }
+                                className="flex-1 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-[11px]"
+                              >
+                                <option value="">Packet Image: Use Primary Photo</option>
+                                {Array.from(new Set([...images, ...ARTWORK_OPTIONS])).map(
+                                  (u, uIdx) => (
+                                    <option key={u} value={u}>
+                                      Image #{uIdx + 1} ({u.split("/").pop()})
+                                    </option>
+                                  )
+                                )}
+                              </select>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === "images" && (
+                <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+                  <h2 className="font-serif-display text-lg font-semibold">
+                    Packet Gallery ({images.length} Image{images.length === 1 ? "" : "s"})
+                  </h2>
+                  <p className="mt-1 text-xs text-[#5C6B67]">
+                    Upload or remove product photos. The first image is the primary card photo.{" "}
+                    <span className="font-mono-label text-[10px] font-semibold text-[#994828]">
+                      Recommended: 1000 × 1000 px (1:1 square, JPG/PNG/WebP, max 5 MB)
+                    </span>
+                  </p>
+
+                  {images.length === 0 ? (
+                    <div className="mt-4 rounded border border-dashed border-[#D8D2C5] bg-[#FAF6EE] p-4 text-center text-xs text-[#5C6B67]">
+                      No images in Packet Gallery yet. Upload a photo or choose a preset below.
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
+                      {images.map((url, idx) => (
+                        <div
+                          key={`${url}-${idx}`}
+                          className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1 ${
+                            idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
+                          }`}
+                        >
+                          <img
+                            src={url}
+                            alt={`Gallery ${idx + 1}`}
+                            className="h-24 w-full rounded object-cover"
+                          />
+                          <div className="mt-1.5 flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setPrimaryImage(url)}
+                              className="font-mono-label text-[9px] text-[#13342F] hover:underline"
+                            >
+                              {idx === 0 ? "PRIMARY" : "SET PRIMARY"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeGalleryImage(url)}
+                              className="inline-flex items-center gap-0.5 font-mono-label text-[9px] font-semibold text-[#994828] hover:underline"
+                            >
+                              <X className="h-3 w-3" />
+                              <span>DELETE</span>
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
                   )}
-                </div>
-              </div>
 
-              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
-                <h2 className="font-serif-display text-lg font-semibold">
-                  Description, Tasting Notes &amp; Brew Profile
-                </h2>
-                <div className="mt-4 space-y-4">
+                  <div className="mt-5 border-t border-[#E6E0D4] pt-4">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded bg-[#13342F] px-4 py-2.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-white hover:bg-[#1B463F]">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>
+                        {uploadingImage ? "UPLOADING..." : "UPLOAD PHOTO(S)"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleImageUpload}
+                        disabled={uploadingImage}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-5 border-t border-[#E6E0D4] pt-4">
+                    <div className="font-mono-label mb-2 text-[10px] text-[#5C6B67]">
+                      OR ADD FROM STUDIO PRESETS
+                    </div>
+                    <div className="grid grid-cols-6 gap-2.5">
+                      {ARTWORK_OPTIONS.map((url) => (
+                        <button
+                          key={url}
+                          type="button"
+                          onClick={() => addGalleryImage(url)}
+                          className={`overflow-hidden rounded border-2 ${
+                            images.includes(url)
+                              ? "border-[#13342F]"
+                              : "border-transparent opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <img
+                            src={url}
+                            alt="Artwork"
+                            className="h-12 w-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "description" && (
+                <div className="rounded-lg border border-[#D8D2C5] bg-white p-6 space-y-4">
+                  <h2 className="font-serif-display text-lg font-semibold">
+                    Description &amp; Brew Guide
+                  </h2>
                   <div>
                     <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
                       PRODUCT DESCRIPTION
                     </label>
                     <textarea
-                      rows={3}
+                      rows={4}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Detailed product story, harvest notes, and preparation..."
                       className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3 text-xs"
                     />
                   </div>
                   <div>
                     <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                      TASTING NOTES
+                      TASTING NOTES (SHORT SUMMARY)
                     </label>
                     <textarea
                       rows={2}
@@ -473,6 +765,17 @@ export default function EditBlendPage() {
                     />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                        ORIGIN
+                      </label>
+                      <input
+                        type="text"
+                        value={origin}
+                        onChange={(e) => setOrigin(e.target.value)}
+                        className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                      />
+                    </div>
                     <div>
                       <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
                         WATER TEMP
@@ -495,108 +798,195 @@ export default function EditBlendPage() {
                         className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
                       />
                     </div>
-                    <div>
-                      <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                        BREW PROFILE
-                      </label>
-                      <input
-                        type="text"
-                        value={brewProfile}
-                        onChange={(e) => setBrewProfile(e.target.value)}
-                        className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                      />
-                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
-              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
-                <h2 className="font-serif-display text-lg font-semibold">
-                  Packet Gallery ({images.length} Image{images.length > 1 ? "s" : ""})
-                </h2>
-                <p className="mt-1 text-xs text-[#5C6B67]">
-                  Add multiple photos for the product detail gallery. The first image is the primary card photo.{" "}
-                  <span className="font-mono-label text-[10px] font-semibold text-[#994828]">
-                    Recommended: 1000 × 1000 px (1:1 square, JPG/PNG/WebP, max 5 MB)
-                  </span>
-                </p>
+              {activeTab === "advanced" && (
+                <div className="space-y-6">
+                  <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+                    <label className="flex cursor-pointer items-center justify-between gap-3">
+                      <div>
+                        <h2 className="font-serif-display text-lg font-semibold">
+                          Combo Pack Contents
+                        </h2>
+                        <p className="mt-0.5 text-xs text-[#5C6B67]">
+                          Enable only if this product is a Combo Pack containing multiple teas.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={isCombo}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setIsCombo(checked);
+                          if (checked && comboItems.length === 0) {
+                            setComboItems([
+                              { name: "Kuwoli Tea", weight: "250G", qty: "1" },
+                            ]);
+                          }
+                        }}
+                        className="h-4 w-4 accent-[#13342F]"
+                      />
+                    </label>
 
-                <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
-                  {images.map((url, idx) => (
-                    <div
-                      key={`${url}-${idx}`}
-                      className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1 ${
-                        idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
-                      }`}
-                    >
-                      <img src={url} alt={`Gallery ${idx + 1}`} className="h-20 w-full rounded object-cover" />
-                      <div className="mt-1 flex items-center justify-between gap-1">
+                    {isCombo && (
+                      <div className="mt-4 space-y-2 rounded border border-[#E6E0D4] bg-[#FAF6EE] p-3">
+                        {comboItems.map((ci, idx) => (
+                          <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                            <input
+                              type="text"
+                              placeholder="Tea / Blend Name"
+                              value={ci.name}
+                              onChange={(e) =>
+                                setComboItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, name: e.target.value } : row
+                                  )
+                                )
+                              }
+                              className="col-span-6 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Weight"
+                              value={ci.weight}
+                              onChange={(e) =>
+                                setComboItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, weight: e.target.value } : row
+                                  )
+                                )
+                              }
+                              className="col-span-3 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min="1"
+                              placeholder="Qty"
+                              value={ci.qty}
+                              onChange={(e) =>
+                                setComboItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, qty: e.target.value } : row
+                                  )
+                                )
+                              }
+                              className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setComboItems((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="col-span-1 flex justify-center text-[#994828]"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
                         <button
                           type="button"
-                          onClick={() => setPrimaryImage(url)}
-                          className="font-mono-label text-[9px] text-[#13342F] hover:underline"
+                          onClick={() =>
+                            setComboItems((prev) => [
+                              ...prev,
+                              { name: "", weight: "250G", qty: "1" },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:underline"
                         >
-                          {idx === 0 ? "PRIMARY" : "SET PRIMARY"}
+                          <Plus className="h-3 w-3" />
+                          <span>ADD COMBO ITEM</span>
                         </button>
-                        {images.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeGalleryImage(url)}
-                            className="text-[#994828] hover:opacity-75"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+                    <h2 className="font-serif-display text-lg font-semibold">
+                      SKU, Visibility &amp; Alerts
+                    </h2>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          SKU CODE
+                        </label>
+                        <input
+                          type="text"
+                          value={sku}
+                          onChange={(e) => setSku(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 font-mono-label text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          BADGE TAG
+                        </label>
+                        <input
+                          type="text"
+                          value={badge}
+                          onChange={(e) => setBadge(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          LOT CODE
+                        </label>
+                        <input
+                          type="text"
+                          value={lotCode}
+                          onChange={(e) => setLotCode(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                          LOW-STOCK ALERT THRESHOLD
+                        </label>
+                        <input
+                          type="number"
+                          value={lowStockThreshold}
+                          onChange={(e) => setLowStockThreshold(e.target.value)}
+                          className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                        />
                       </div>
                     </div>
-                  ))}
-                </div>
 
-                <div className="mt-4 border-t border-[#E6E0D4] pt-4">
-                  <div className="font-mono-label mb-2 text-[10px] text-[#5C6B67]">
-                    ADD FROM STUDIO PRESETS
+                    <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                      <label className="flex cursor-pointer items-center gap-2.5 rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3">
+                        <input
+                          type="radio"
+                          name="visibility"
+                          checked={status === "PUBLISHED"}
+                          onChange={() => setStatus("PUBLISHED")}
+                          className="accent-[#13342F]"
+                        />
+                        <span className="font-mono-label text-[11px] font-semibold">
+                          PUBLISHED (LIVE)
+                        </span>
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-2.5 rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3">
+                        <input
+                          type="radio"
+                          name="visibility"
+                          checked={status === "DRAFT"}
+                          onChange={() => setStatus("DRAFT")}
+                          className="accent-[#13342F]"
+                        />
+                        <span className="font-mono-label text-[11px] font-semibold">
+                          DRAFT (HIDDEN)
+                        </span>
+                      </label>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-6 gap-2.5">
-                    {ARTWORK_OPTIONS.map((url) => (
-                      <button
-                        key={url}
-                        type="button"
-                        onClick={() => addGalleryImage(url)}
-                        className={`overflow-hidden rounded border-2 ${
-                          images.includes(url)
-                            ? "border-[#13342F]"
-                            : "border-transparent opacity-70 hover:opacity-100"
-                        }`}
-                      >
-                        <img src={url} alt="Artwork" className="h-12 w-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
                 </div>
+              )}
+            </div>
 
-                <div className="mt-4 border-t border-[#E6E0D4] pt-4">
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-[#13342F] bg-[#FAF6EE] px-3.5 py-2 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#13342F] hover:bg-[#13342F] hover:text-white">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>
-                      {uploadingImage
-                        ? "UPLOADING TO NEON STORAGE..."
-                        : "UPLOAD PHOTO(S)"}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleImageUpload}
-                      disabled={uploadingImage}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal direction="right" delay={120} className="space-y-6 lg:col-span-5">
-              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
+            {/* Right Live Preview Column */}
+            <div className="lg:col-span-5">
+              <div className="sticky top-24 rounded-lg border border-[#D8D2C5] bg-white p-6">
                 <div className="flex items-center justify-between border-b border-[#E6E0D4] pb-3">
                   <h2 className="font-serif-display text-lg font-semibold">
                     Live Card Preview
@@ -607,7 +997,7 @@ export default function EditBlendPage() {
                 </div>
                 <div className="mt-5 rounded-lg border border-[#D8D2C5] p-4">
                   <img
-                    src={imageUrl}
+                    src={images[0] || imageUrl || ARTWORK_OPTIONS[0]}
                     alt={name}
                     className="h-52 w-full rounded bg-[#F3EFE6] object-cover"
                   />
@@ -621,10 +1011,20 @@ export default function EditBlendPage() {
                   </div>
                   <div className="mt-2 flex items-baseline justify-between">
                     <h3 className="font-serif-display text-xl font-semibold">
-                      {name}
+                      {name || "Untitled"}
                     </h3>
                     <span className="font-mono-label text-sm font-semibold text-[#994828]">
-                      {formatINR(Number(price || 0))}
+                      {formatINR(
+                        applyDiscount(
+                          Number(price || 0),
+                          Number(discountPercent || 0)
+                        )
+                      )}
+                      {Number(discountPercent || 0) > 0 && (
+                        <span className="ml-1.5 text-xs text-[#5C6B67] line-through">
+                          {formatINR(Number(price || 0))}
+                        </span>
+                      )}
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#4C5C58]">
@@ -632,49 +1032,7 @@ export default function EditBlendPage() {
                   </p>
                 </div>
               </div>
-
-              <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
-                <h2 className="font-serif-display text-lg font-semibold">
-                  Catalog Visibility
-                </h2>
-                <div className="mt-4 space-y-3">
-                  <label className="flex cursor-pointer items-start gap-3 rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3.5">
-                    <input
-                      type="radio"
-                      name="visibility"
-                      checked={status === "PUBLISHED"}
-                      onChange={() => setStatus("PUBLISHED")}
-                      className="mt-0.5 accent-[#13342F]"
-                    />
-                    <div>
-                      <div className="font-mono-label text-[11px] font-semibold">
-                        PUBLISHED
-                      </div>
-                      <div className="text-xs text-[#5C6B67]">
-                        Visible immediately on Packet Teas.
-                      </div>
-                    </div>
-                  </label>
-                  <label className="flex cursor-pointer items-start gap-3 rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3.5">
-                    <input
-                      type="radio"
-                      name="visibility"
-                      checked={status === "DRAFT"}
-                      onChange={() => setStatus("DRAFT")}
-                      className="mt-0.5 accent-[#13342F]"
-                    />
-                    <div>
-                      <div className="font-mono-label text-[11px] font-semibold">
-                        DRAFT
-                      </div>
-                      <div className="text-xs text-[#5C6B67]">
-                        Hidden from storefront until published.
-                      </div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-            </Reveal>
+            </div>
           </div>
         )}
       </div>

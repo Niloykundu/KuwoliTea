@@ -92,6 +92,9 @@ export async function POST(req: NextRequest) {
     image_url,
     images,
     quantity_options,
+    is_combo,
+    combo_items,
+    discount_percent,
     status,
     lot_code,
     badge,
@@ -112,11 +115,24 @@ export async function POST(req: NextRequest) {
 
   const normalizedOptions = Array.isArray(quantity_options)
     ? quantity_options
-        .map((o: { label?: string; price?: number }) => ({
+        .map((o: { label?: string; price?: number; pack_count?: number; badge?: string; image_url?: string }) => ({
           label: String(o?.label || "").trim(),
           price: Number(o?.price),
+          ...(o?.pack_count ? { pack_count: Math.max(1, Number(o.pack_count) || 1) } : {}),
+          ...(o?.badge ? { badge: String(o.badge).trim() } : {}),
+          ...(o?.image_url ? { image_url: String(o.image_url).trim() } : {}),
         }))
         .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0)
+    : [];
+
+  const normalizedComboItems = Array.isArray(combo_items)
+    ? combo_items
+        .map((c: { name?: string; weight?: string; qty?: number }) => ({
+          name: String(c?.name || "").trim(),
+          weight: String(c?.weight || "").trim(),
+          qty: Math.max(1, Number(c?.qty) || 1),
+        }))
+        .filter((c) => c.name)
     : [];
 
   const pool = await ensureDb();
@@ -130,8 +146,8 @@ export async function POST(req: NextRequest) {
       `INSERT INTO products (
         slug, sku, name, subtitle, category, badge, origin, weight, price,
         stock, low_stock_threshold, lot_code, tasting_notes, description, water_temp, steep_time,
-        brew_profile, image_url, images, quantity_options, status, featured_order
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21,50)
+        brew_profile, image_url, images, quantity_options, is_combo, combo_items, discount_percent, status, featured_order
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21,$22::jsonb,$23,$24,50)
       RETURNING *`,
       [
         `${slug}-${Date.now().toString().slice(-4)}`,
@@ -139,7 +155,7 @@ export async function POST(req: NextRequest) {
         String(name).trim(),
         String(category).trim(),
         String(category).trim(),
-        badge || String(category).toUpperCase(),
+        badge || (is_combo ? "COMBO PACK" : String(category).toUpperCase()),
         origin || "Upper Assam · Dibrugarh",
         String(weight).trim(),
         Number(price),
@@ -154,6 +170,9 @@ export async function POST(req: NextRequest) {
         primaryImage,
         JSON.stringify(normalizedImages),
         JSON.stringify(normalizedOptions),
+        Boolean(is_combo),
+        JSON.stringify(normalizedComboItems),
+        Math.min(90, Math.max(0, Math.round(Number(discount_percent) || 0))),
         status === "DRAFT" ? "DRAFT" : "PUBLISHED",
       ]
     );

@@ -2,10 +2,20 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Tag, Trash2 } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
-import { formatINR } from "@/lib/currency";
+import { formatINR, applyDiscount } from "@/lib/currency";
+
+interface PromoCode {
+  id: number;
+  code: string;
+  discount_percent: number;
+  target_product_id?: number | null;
+  target_category?: string;
+  target_product_name?: string | null;
+  active: boolean;
+}
 
 interface Product {
   id: number;
@@ -14,25 +24,30 @@ interface Product {
   weight: string;
   category: string;
   price: number;
+  discount_percent?: number;
   lot_code: string;
   tasting_notes: string;
   image_url: string;
   status: "PUBLISHED" | "DRAFT";
 }
 
-const CATEGORIES = [
-  "ALL BLENDS",
-  "SECOND FLUSH",
-  "FIRST FLUSH",
-  "GREEN & SPICED",
-  "GIFT SETS",
-];
-
 export default function AdminCatalogPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [category, setCategory] = useState("ALL BLENDS");
   const [search, setSearch] = useState("");
   const [adjustingId, setAdjustingId] = useState<number | null>(null);
+  const [promos, setPromos] = useState<PromoCode[]>([]);
+  const [newPromoCode, setNewPromoCode] = useState("");
+  const [newPromoPct, setNewPromoPct] = useState("10");
+  const [newPromoTarget, setNewPromoTarget] = useState("");
+  const [savingPromo, setSavingPromo] = useState(false);
+
+  const categories = [
+    "ALL BLENDS",
+    ...Array.from(
+      new Set(products.map((p) => p.category.toUpperCase()).filter(Boolean))
+    ),
+  ];
 
   const loadProducts = async () => {
     const res = await fetch("/api/products?includeDrafts=true");
@@ -40,9 +55,61 @@ export default function AdminCatalogPage() {
     if (data?.products) setProducts(data.products);
   };
 
+  const loadPromos = async () => {
+    const res = await fetch("/api/discounts");
+    const data = await res.json();
+    if (data?.promos) setPromos(data.promos);
+  };
+
   useEffect(() => {
     loadProducts();
+    loadPromos();
   }, []);
+
+  const handleAddPromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPromoCode.trim()) return;
+    setSavingPromo(true);
+    try {
+      const target_product_id = newPromoTarget.startsWith("prod:")
+        ? Number(newPromoTarget.slice(5))
+        : null;
+      const target_category = newPromoTarget.startsWith("cat:")
+        ? newPromoTarget.slice(4)
+        : "";
+      const res = await fetch("/api/discounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: newPromoCode,
+          discount_percent: Number(newPromoPct) || 10,
+          target_product_id,
+          target_category,
+        }),
+      });
+      if (res.ok) {
+        setNewPromoCode("");
+        setNewPromoTarget("");
+        await loadPromos();
+      }
+    } finally {
+      setSavingPromo(false);
+    }
+  };
+
+  const handleTogglePromo = async (promo: PromoCode) => {
+    await fetch("/api/discounts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: promo.id, active: !promo.active }),
+    });
+    await loadPromos();
+  };
+
+  const handleDeletePromo = async (id: number) => {
+    await fetch(`/api/discounts?id=${id}`, { method: "DELETE" });
+    await loadPromos();
+  };
 
   const handleAdjustPrice = async (id: number) => {
     setAdjustingId(id);
@@ -98,19 +165,135 @@ export default function AdminCatalogPage() {
             </div>
             <Link
               href="/admin/catalog/new"
-              className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[11px] font-semibold tracking-[0.1em] text-[#FAF6EE] hover:bg-[#1B463F]"
+              className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-3.5 py-2 font-mono-label text-[11px] font-semibold tracking-[0.08em] text-[#FAF6EE] hover:bg-[#1B463F]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>ADD BLEND</span>
+            </Link>
+            <Link
+              href="/admin/catalog/new?type=combo"
+              className="inline-flex items-center gap-1.5 rounded border border-[#994828] bg-[#994828] px-3.5 py-2 font-mono-label text-[11px] font-semibold tracking-[0.08em] text-[#FAF6EE] hover:bg-[#b25531]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>ADD COMBO</span>
+            </Link>
+            <Link
+              href="/admin/catalog/new?type=trial"
+              className="inline-flex items-center gap-1.5 rounded border border-[#13342F] bg-white px-3.5 py-2 font-mono-label text-[11px] font-semibold tracking-[0.08em] text-[#13342F] hover:bg-[#13342F] hover:text-[#FAF6EE]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>ADD TRIAL PACK</span>
             </Link>
           </div>
         </div>
       </div>
 
       <div className="space-y-6 p-6">
+        {/* Promo & Discount Codes Manager */}
+        <div className="rounded-lg border border-[#D8D2C5] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E0D4] pb-3">
+            <div className="flex items-center gap-2">
+              <Tag className="h-4 w-4 text-[#994828]" />
+              <div>
+                <h2 className="font-serif-display text-base font-semibold">
+                  Checkout Discount &amp; Promo Codes
+                </h2>
+                <p className="text-[11px] text-[#5C6B67]">
+                  Create coupon codes customers can apply at checkout (e.g. KUWOLI10, FESTIVE15).
+                </p>
+              </div>
+            </div>
+            <form onSubmit={handleAddPromo} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder="CODE (e.g. SAVE15)"
+                value={newPromoCode}
+                onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                className="w-36 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-1.5 font-mono-label text-xs uppercase"
+              />
+              <input
+                type="number"
+                min="1"
+                max="90"
+                value={newPromoPct}
+                onChange={(e) => setNewPromoPct(e.target.value)}
+                className="w-20 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs"
+              />
+              <span className="font-mono-label text-[10px] text-[#5C6B67]">% OFF</span>
+              <select
+                value={newPromoTarget}
+                onChange={(e) => setNewPromoTarget(e.target.value)}
+                className="rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs text-[#13342F]"
+              >
+                <option value="">Applies to: All Products</option>
+                {Array.from(
+                  new Set([
+                    "Trial Packs",
+                    "Combo Packs",
+                    ...products.map((p) => p.category).filter(Boolean),
+                  ])
+                ).map((cat) => (
+                  <option key={cat} value={`cat:${cat}`}>
+                    Category: {cat}
+                  </option>
+                ))}
+                {products.map((p) => (
+                  <option key={p.id} value={`prod:${p.id}`}>
+                    Product: {p.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={savingPromo}
+                className="rounded bg-[#13342F] px-3.5 py-1.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#FAF6EE] hover:bg-[#1B463F] disabled:opacity-50"
+              >
+                {savingPromo ? "ADDING..." : "ADD CODE"}
+              </button>
+            </form>
+          </div>
+
+          {promos.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {promos.map((pr) => (
+                <div
+                  key={pr.id}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono-label text-[10px] ${
+                    pr.active
+                      ? "border-[#13342F]/30 bg-[#D8EAE9]/50 text-[#13342F]"
+                      : "border-[#D8D2C5] bg-[#FAF6EE] text-[#5C6B67] opacity-70"
+                  }`}
+                >
+                  <span className="font-semibold">{pr.code}</span>
+                  <span>· {pr.discount_percent}% OFF</span>
+                  {(pr.target_product_name || pr.target_category) && (
+                    <span className="text-[#994828]">
+                      ({pr.target_product_name || pr.target_category})
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePromo(pr)}
+                    className="underline hover:text-[#994828]"
+                  >
+                    {pr.active ? "PAUSE" : "ENABLE"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePromo(pr.id)}
+                    className="text-[#994828] hover:opacity-75"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button
                 key={cat}
                 onClick={() => setCategory(cat)}
@@ -162,7 +345,12 @@ export default function AdminCatalogPage() {
                     {p.name}
                   </h2>
                   <span className="font-mono-label text-sm font-semibold text-[#994828]">
-                    {formatINR(p.price)}
+                    {formatINR(applyDiscount(p.price, p.discount_percent))}
+                    {(p.discount_percent ?? 0) > 0 && (
+                      <span className="ml-1.5 text-[10px] text-[#5C6B67]">
+                        ({p.discount_percent}% OFF)
+                      </span>
+                    )}
                   </span>
                 </div>
                 <p className="mt-2 line-clamp-2 text-xs text-[#4C5C58]">

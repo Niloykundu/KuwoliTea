@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, FileText, Hourglass, Package, Search, Truck } from "lucide-react";
+import { CheckCircle2, FileText, Hourglass, Package, Save, Search, Truck } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
 import { formatINR } from "@/lib/currency";
@@ -38,6 +38,13 @@ export default function AdminOrdersPage() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [deliveryCharge, setDeliveryCharge] = useState("49");
+  const [freeThreshold, setFreeThreshold] = useState("999");
+  const [gstPercent, setGstPercent] = useState("0");
+  const [otherChargeLabel, setOtherChargeLabel] = useState("Packaging & Handling");
+  const [otherChargeAmount, setOtherChargeAmount] = useState("0");
+  const [savingShipping, setSavingShipping] = useState(false);
+  const [shippingSaved, setShippingSaved] = useState(false);
 
   const loadOrders = async () => {
     const res = await fetch("/api/orders");
@@ -52,7 +59,48 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     loadOrders();
+    fetch("/api/content")
+      .then((r) => r.json())
+      .then((d) => {
+        const s = d?.content?.shipping_settings;
+        if (s) {
+          setDeliveryCharge(String(s.delivery_charge ?? 49));
+          setFreeThreshold(String(s.free_delivery_threshold ?? 999));
+          setGstPercent(String(s.gst_percent ?? 0));
+          setOtherChargeLabel(String(s.other_charge_label ?? "Packaging & Handling"));
+          setOtherChargeAmount(String(s.other_charge_amount ?? 0));
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSaveShipping = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingShipping(true);
+    setShippingSaved(false);
+    try {
+      const res = await fetch("/api/content", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key: "shipping_settings",
+          value: {
+            delivery_charge: Math.max(0, Number(deliveryCharge) || 0),
+            free_delivery_threshold: Math.max(0, Number(freeThreshold) || 0),
+            gst_percent: Math.min(50, Math.max(0, Number(gstPercent) || 0)),
+            other_charge_label: otherChargeLabel.trim() || "Packaging & Handling",
+            other_charge_amount: Math.max(0, Number(otherChargeAmount) || 0),
+          },
+        }),
+      });
+      if (res.ok) {
+        setShippingSaved(true);
+        setTimeout(() => setShippingSaved(false), 2500);
+      }
+    } finally {
+      setSavingShipping(false);
+    }
+  };
 
   const filtered = orders.filter((o) => {
     const matchesFilter = filter === "ALL" || o.status === filter;
@@ -117,6 +165,108 @@ export default function AdminOrdersPage() {
       </div>
 
       <div className="space-y-6 p-6">
+        {/* Delivery Charge, GST & Other Charges Settings */}
+        <form
+          onSubmit={handleSaveShipping}
+          className="space-y-4 rounded-lg border border-[#D8D2C5] bg-white p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] pb-3">
+            <div className="flex items-center gap-2.5">
+              <Truck className="h-4 w-4 text-[#994828]" />
+              <div>
+                <h2 className="font-serif-display text-base font-semibold">
+                  Delivery, GST &amp; Other Charges
+                </h2>
+                <p className="text-[11px] text-[#5C6B67]">
+                  Changes apply immediately on the checkout page and all new orders.
+                </p>
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={savingShipping}
+              className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#FAF6EE] hover:bg-[#1B463F] disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>
+                {savingShipping
+                  ? "SAVING..."
+                  : shippingSaved
+                  ? "SAVED ✓"
+                  : "SAVE CHARGES & TAX"}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                DELIVERY CHARGE (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={deliveryCharge}
+                onChange={(e) => setDeliveryCharge(e.target.value)}
+                className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                FREE DELIVERY OVER (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={freeThreshold}
+                onChange={(e) => setFreeThreshold(e.target.value)}
+                className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                GST (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.5"
+                value={gstPercent}
+                onChange={(e) => setGstPercent(e.target.value)}
+                className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                OTHER CHARGE LABEL
+              </label>
+              <input
+                type="text"
+                placeholder="Packaging & Handling"
+                value={otherChargeLabel}
+                onChange={(e) => setOtherChargeLabel(e.target.value)}
+                className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                OTHER CHARGE (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={otherChargeAmount}
+                onChange={(e) => setOtherChargeAmount(e.target.value)}
+                className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+        </form>
+
         <Reveal>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex items-center justify-between rounded-lg border border-[#D8D2C5] bg-white p-5">

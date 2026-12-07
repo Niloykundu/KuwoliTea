@@ -18,7 +18,7 @@ import { Footer } from "@/components/Footer";
 import { useCart } from "@/components/CartContext";
 import { Reveal } from "@/components/Reveal";
 import { DEFAULT_SITE_CONTENT } from "@/lib/default-content";
-import { formatINR } from "@/lib/currency";
+import { formatINR, applyDiscount } from "@/lib/currency";
 
 interface Product {
   id: number;
@@ -31,6 +31,7 @@ interface Product {
   origin: string;
   weight: string;
   price: number;
+  discount_percent?: number;
   tasting_notes: string;
   brew_profile: string;
   image_url: string;
@@ -49,15 +50,15 @@ interface HeroSlide {
 
 const FALLBACK_SLIDES: HeroSlide[] = [
   {
-    slide_tag: "SLIDE 01 · SIGNATURE PACKET",
-    origin_tag: "UPPER ASSAM",
+    slide_tag: "PREMIUM ASSAM ORIGIN TEA",
+    origin_tag: "JAGRITEE PRODUCTION",
     title: "Kuwoli Tea",
     description:
-      "From Assam's heart to your cup. Misty-morning handpicked leaves sealed fresh in our botanical gable-top packets for a brisk, honey-malted brew.",
-    sku: "KW-CL-250",
-    batch_label: "250g · 100% Assam",
-    image_url: "/api/uploads/packets/kuwoli-classic.jpg",
-    tab_label: "Kuwoli Classic",
+      "From Assam's heart to your cup. Available in 250g (₹100), 500g (₹190), and 50g Pack of 2 (₹55).",
+    sku: "KW-TEA-250",
+    batch_label: "250g · 500g · 50g×2",
+    image_url: "/api/uploads/packets/kuwoli-tea-packet.jpg",
+    tab_label: "Kuwoli Tea",
   },
 ];
 
@@ -99,17 +100,16 @@ export function HomeClient({
       sku: p.sku,
       weight: p.weight,
       category: p.category,
-      price: p.price,
+      price: applyDiscount(p.price, p.discount_percent),
       image_url: p.image_url,
     });
     setAddedId(p.id);
     setTimeout(() => setAddedId(null), 1400);
   };
 
-  const classicProduct = products.find((p) => p.sku === "KW-CL-250");
-  const goldProduct = products.find((p) => p.sku === "KW-GR-250");
-  const greenProduct = products.find((p) => p.sku === "KW-MG-200");
-  const trioProduct = products.find((p) => p.sku === "KW-RT-450");
+  const classicProduct = products[0];
+  const goldProduct = products[1];
+  const seasonalProducts = products.slice(2, 4);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6EE]">
@@ -279,7 +279,12 @@ export function HomeClient({
                 <div className="mt-5 flex items-center gap-3 font-mono-label text-xs">
                   <span className="text-[#5C6B67]">{classicProduct.weight} · UPPER ASSAM</span>
                   <span className="font-semibold text-[#994828]">
-                    {formatINR(classicProduct.price)}
+                    {formatINR(applyDiscount(classicProduct.price, classicProduct.discount_percent))}
+                    {(classicProduct.discount_percent ?? 0) > 0 && (
+                      <span className="ml-1.5 text-[10px] text-[#5C6B67] line-through">
+                        {formatINR(classicProduct.price)}
+                      </span>
+                    )}
                   </span>
                 </div>
               </Reveal>
@@ -327,7 +332,7 @@ export function HomeClient({
                     <span>
                       {addedId === classicProduct.id
                         ? "ADDED ✓"
-                        : `SHOP NOW · ${formatINR(classicProduct.price)}`}
+                        : `SHOP NOW · ${formatINR(applyDiscount(classicProduct.price, classicProduct.discount_percent))}`}
                     </span>
                   </button>
                 </div>
@@ -486,6 +491,7 @@ export function HomeClient({
       </section>
 
       {/* CHECK NEW BLENDS (AMBER BAND) */}
+      {seasonalProducts.length > 0 && (
       <section className="bg-[#DDA23F] text-[#13342F]">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
           <Reveal>
@@ -505,8 +511,7 @@ export function HomeClient({
           </Reveal>
 
           <div className="mt-8 grid gap-6 md:grid-cols-2">
-            {[greenProduct, trioProduct].filter(Boolean).map((item, idx) => {
-              const p = item as Product;
+            {seasonalProducts.map((p, idx) => {
               return (
                 <Reveal key={p.id} delay={idx * 150}>
                   <div className="group overflow-hidden rounded-lg border border-[#D8D2C5] bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
@@ -548,6 +553,7 @@ export function HomeClient({
           </div>
         </div>
       </section>
+      )}
 
       <Footer variant="with-form" />
     </div>

@@ -18,19 +18,17 @@ import {
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { useCart } from "@/components/CartContext";
-import { formatINR } from "@/lib/currency";
+import { formatINR, applyDiscount } from "@/lib/currency";
 import type { CachedProduct } from "@/lib/data-cache";
 
-export function ProductDetailClient({ product }: { product: CachedProduct }) {
+export function ProductDetailClient({
+  product,
+  freeDeliveryThreshold = 999,
+}: {
+  product: CachedProduct;
+  freeDeliveryThreshold?: number;
+}) {
   const { addItem } = useCart();
-
-  const gallery = useMemo(() => {
-    const imgs = Array.isArray(product.images)
-      ? product.images.filter((u) => typeof u === "string" && u.trim())
-      : [];
-    if (imgs.length > 0) return imgs;
-    return [product.image_url];
-  }, [product.images, product.image_url]);
 
   const quantityOptions = useMemo(() => {
     const opts = Array.isArray(product.quantity_options)
@@ -39,20 +37,59 @@ export function ProductDetailClient({ product }: { product: CachedProduct }) {
         )
       : [];
     if (opts.length > 0) {
-      return opts.map((o) => ({ label: o.label.trim(), price: Number(o.price) }));
+      return opts.map((o) => ({
+        label: o.label.trim(),
+        price: Number(o.price),
+        pack_count: o.pack_count ? Number(o.pack_count) : undefined,
+        badge: o.badge ? String(o.badge).trim() : "",
+        image_url: o.image_url ? String(o.image_url).trim() : "",
+      }));
     }
-    return [{ label: product.weight, price: Number(product.price) }];
+    return [{ label: product.weight, price: Number(product.price), pack_count: 1, badge: "", image_url: "" }];
   }, [product.quantity_options, product.weight, product.price]);
 
-  const [activeImage, setActiveImage] = useState(gallery[0]);
+  const gallery = useMemo(() => {
+    const imgs = Array.isArray(product.images)
+      ? product.images.filter((u) => typeof u === "string" && u.trim())
+      : [];
+    const optImgs = quantityOptions
+      .map((o) => o.image_url)
+      .filter((u): u is string => Boolean(u && u.trim()));
+    const combined = Array.from(new Set([...(imgs.length > 0 ? imgs : [product.image_url]), ...optImgs]));
+    return combined;
+  }, [product.images, product.image_url, quantityOptions]);
+
+  const comboItems = useMemo(() => {
+    return Array.isArray(product.combo_items)
+      ? product.combo_items.filter((c) => c && typeof c.name === "string" && c.name.trim())
+      : [];
+  }, [product.combo_items]);
+
+  const [activeImage, setActiveImage] = useState(
+    quantityOptions[0]?.image_url || gallery[0]
+  );
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [packetCount, setPacketCount] = useState(1);
   const [added, setAdded] = useState(false);
 
   const selectedOption = quantityOptions[selectedIdx] || quantityOptions[0];
-  const totalPrice = selectedOption.price * packetCount;
+  const discountPct = Math.min(90, Math.max(0, Number(product.discount_percent) || 0));
+  const unitSalePrice = applyDiscount(selectedOption.price, discountPct);
+  const totalPrice = unitSalePrice * packetCount;
   const fullDescription =
     (product.description && product.description.trim()) || product.tasting_notes;
+
+  const handleSelectOption = (idx: number) => {
+    setSelectedIdx(idx);
+    const opt = quantityOptions[idx];
+    if (opt?.image_url) {
+      setActiveImage(opt.image_url);
+    } else if (gallery[idx]) {
+      setActiveImage(gallery[idx]);
+    } else {
+      setActiveImage(gallery[0]);
+    }
+  };
 
   const handleAddToCart = () => {
     addItem(
@@ -63,8 +100,8 @@ export function ProductDetailClient({ product }: { product: CachedProduct }) {
         weight: selectedOption.label,
         selected_weight: selectedOption.label,
         category: product.category,
-        price: selectedOption.price,
-        image_url: gallery[0] || product.image_url,
+        price: unitSalePrice,
+        image_url: selectedOption.image_url || gallery[0] || product.image_url,
       },
       packetCount
     );
@@ -154,8 +191,18 @@ export function ProductDetailClient({ product }: { product: CachedProduct }) {
 
             <div className="mt-3 flex items-baseline gap-3">
               <span className="font-serif-display text-3xl font-semibold text-[#994828]">
-                {formatINR(selectedOption.price)}
+                {formatINR(unitSalePrice)}
               </span>
+              {discountPct > 0 && (
+                <>
+                  <span className="text-base text-[#5C6B67] line-through">
+                    {formatINR(selectedOption.price)}
+                  </span>
+                  <span className="rounded-full bg-[#994828] px-2.5 py-0.5 font-mono-label text-[10px] font-semibold text-white">
+                    {discountPct}% OFF
+                  </span>
+                </>
+              )}
               <span className="font-mono-label text-xs tracking-[0.08em] text-[#5C6B67]">
                 PER {selectedOption.label} PACKET
               </span>
@@ -174,11 +221,34 @@ export function ProductDetailClient({ product }: { product: CachedProduct }) {
               </div>
             )}
 
-            {/* Pack Size / Quantity Options */}
+            {(product.is_combo || comboItems.length > 0) && comboItems.length > 0 && (
+              <div className="mt-5 rounded-lg border border-[#D8D2C5] bg-white p-4">
+                <div className="font-mono-label text-[10px] font-semibold tracking-[0.12em] text-[#994828]">
+                  WHAT&apos;S INSIDE THIS COMBO PACK
+                </div>
+                <ul className="mt-2.5 space-y-1.5 text-xs text-[#13342F]">
+                  {comboItems.map((ci, idx) => (
+                    <li key={idx} className="flex items-center justify-between border-b border-[#EFECE3] pb-1.5 last:border-b-0 last:pb-0">
+                      <span className="font-medium">
+                        {ci.qty} × {ci.name}
+                      </span>
+                      {ci.weight && (
+                        <span className="font-mono-label text-[10px] text-[#5C6B67]">
+                          {ci.weight}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Pack Size / Multi-Pack Options (hidden for single-price combo packs) */}
+            {!(product.is_combo && quantityOptions.length <= 1) && (
             <div className="mt-7 border-t border-[#D8D2C5] pt-6">
               <div className="flex items-center justify-between">
                 <span className="font-mono-label text-[11px] font-semibold tracking-[0.12em] text-[#13342F]">
-                  SELECT PACK QUANTITY / SIZE
+                  SELECT PACK / NUMBER OF PACKS
                 </span>
                 <span className="font-mono-label text-[10px] text-[#5C6B67]">
                   {quantityOptions.length} OPTION{quantityOptions.length > 1 ? "S" : ""}
@@ -192,28 +262,44 @@ export function ProductDetailClient({ product }: { product: CachedProduct }) {
                     <button
                       key={`${opt.label}-${idx}`}
                       type="button"
-                      onClick={() => setSelectedIdx(idx)}
+                      onClick={() => handleSelectOption(idx)}
                       className={`rounded-lg border px-4 py-3 text-left transition-all ${
                         isSelected
                           ? "border-[#13342F] bg-[#13342F] text-[#FAF6EE] shadow-sm"
                           : "border-[#D8D2C5] bg-white text-[#13342F] hover:border-[#13342F]"
                       }`}
                     >
-                      <div className="font-mono-label text-xs font-semibold tracking-[0.08em]">
-                        {opt.label}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono-label text-xs font-semibold tracking-[0.06em]">
+                          {opt.label}
+                        </span>
                       </div>
-                      <div
-                        className={`mt-1 text-sm font-semibold ${
-                          isSelected ? "text-[#DDA23F]" : "text-[#994828]"
-                        }`}
-                      >
-                        {formatINR(opt.price)}
+                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                        <span
+                          className={`text-sm font-semibold ${
+                            isSelected ? "text-[#DDA23F]" : "text-[#994828]"
+                          }`}
+                        >
+                          {formatINR(applyDiscount(opt.price, discountPct))}
+                        </span>
+                        {opt.badge && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono-label text-[8px] font-semibold ${
+                              isSelected
+                                ? "bg-[#DDA23F]/20 text-[#DDA23F]"
+                                : "bg-[#D8EAE9] text-[#13342F]"
+                            }`}
+                          >
+                            {opt.badge}
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
                 })}
               </div>
             </div>
+            )}
 
             {/* Packet Count + Add to Basket */}
             <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -300,7 +386,10 @@ export function ProductDetailClient({ product }: { product: CachedProduct }) {
                 <ShieldCheck className="h-3.5 w-3.5 text-[#13342F]" /> SEALED WITHIN 48H
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Truck className="h-3.5 w-3.5 text-[#13342F]" /> FREE SHIPPING OVER ₹999
+                <Truck className="h-3.5 w-3.5 text-[#13342F]" />{" "}
+                {freeDeliveryThreshold > 0
+                  ? `FREE SHIPPING OVER ${formatINR(freeDeliveryThreshold)}`
+                  : "DIRECT ASSAM SHIPPING"}
               </span>
             </div>
           </div>

@@ -65,14 +65,37 @@ export async function PATCH(
 
   const nextQuantityOptions = Array.isArray(body.quantity_options)
     ? body.quantity_options
-        .map((o: { label?: string; price?: number }) => ({
+        .map((o: { label?: string; price?: number; pack_count?: number; badge?: string; image_url?: string }) => ({
           label: String(o?.label || "").trim(),
           price: Number(o?.price),
+          ...(o?.pack_count ? { pack_count: Math.max(1, Number(o.pack_count) || 1) } : {}),
+          ...(o?.badge ? { badge: String(o.badge).trim() } : {}),
+          ...(o?.image_url ? { image_url: String(o.image_url).trim() } : {}),
         }))
         .filter((o: { label: string; price: number }) => o.label && Number.isFinite(o.price) && o.price >= 0)
     : Array.isArray(existing.quantity_options)
     ? existing.quantity_options
     : [];
+
+  const nextIsCombo =
+    body.is_combo !== undefined ? Boolean(body.is_combo) : Boolean(existing.is_combo);
+
+  const nextComboItems = Array.isArray(body.combo_items)
+    ? body.combo_items
+        .map((c: { name?: string; weight?: string; qty?: number }) => ({
+          name: String(c?.name || "").trim(),
+          weight: String(c?.weight || "").trim(),
+          qty: Math.max(1, Number(c?.qty) || 1),
+        }))
+        .filter((c: { name: string }) => c.name)
+    : Array.isArray(existing.combo_items)
+    ? existing.combo_items
+    : [];
+
+  const nextDiscountPercent =
+    body.discount_percent !== undefined
+      ? Math.min(90, Math.max(0, Math.round(Number(body.discount_percent) || 0)))
+      : Number(existing.discount_percent || 0);
 
   const updated = await pool.query(
     `UPDATE products
@@ -95,8 +118,11 @@ export async function PATCH(
          image_url = $17,
          images = $18::jsonb,
          quantity_options = $19::jsonb,
-         status = $20
-     WHERE id = $21
+         is_combo = $20,
+         combo_items = $21::jsonb,
+         discount_percent = $22,
+         status = $23
+     WHERE id = $24
      RETURNING *`,
     [
       body.name ?? existing.name,
@@ -120,6 +146,9 @@ export async function PATCH(
       nextPrimaryImage,
       JSON.stringify(finalImages),
       JSON.stringify(nextQuantityOptions),
+      nextIsCombo,
+      JSON.stringify(nextComboItems),
+      nextDiscountPercent,
       body.status ?? existing.status,
       Number(id),
     ]

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, Leaf, ShoppingBag, User } from "lucide-react";
+import { Check, Leaf, Menu, ShoppingBag, User, X } from "lucide-react";
 import { useCart } from "./CartContext";
 import { DEFAULT_SITE_CONTENT } from "@/lib/default-content";
 
@@ -26,6 +26,11 @@ export function Header() {
   const [user, setUser] = useState<{ name: string; role: string } | null>(cachedAuthState.user);
   const [brand, setBrand] = useState(cachedBrandState.brand);
   const [bump, setBump] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const shouldRefreshAuth =
@@ -144,8 +149,40 @@ export function Header() {
                 {totalCount}
               </span>
             </Link>
+            <button
+              type="button"
+              aria-label="Toggle navigation menu"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="inline-flex items-center justify-center rounded border border-[#D8D2C5] bg-white p-1.5 text-[#13342F] hover:border-[#13342F] md:hidden"
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <nav className="border-t border-[#D8D2C5] bg-[#FAF6EE] px-4 py-3 md:hidden">
+            <div className="flex flex-col gap-1">
+              {[{ href: "/", label: "HOME" }, ...navLinks].map((link) => {
+                const active = pathname === link.href;
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`rounded px-3 py-2.5 font-mono-label text-xs tracking-[0.12em] transition-colors ${
+                      active
+                        ? "bg-[#13342F] text-[#FAF6EE] font-semibold"
+                        : "text-[#13342F] hover:bg-[#EFECE3]"
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </header>
 
       {lastAddedName && (

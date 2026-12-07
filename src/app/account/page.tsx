@@ -18,11 +18,13 @@ import {
 import {
   createUserWithEmailAndPassword,
   getFirebaseAuth,
+  getRedirectResult,
   isFirebaseConfigured,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
 } from "@/lib/firebase";
@@ -119,7 +121,31 @@ export default function AccountPage() {
     } else if (oauthErr) {
       setAuthError("Google sign-in could not be completed. Please try again.");
     }
-    loadAccount();
+
+    const init = async () => {
+      if (isFirebaseConfigured()) {
+        try {
+          const { auth } = getFirebaseAuth();
+          const redirectResult = await getRedirectResult(auth);
+          if (redirectResult?.user) {
+            const idToken = await redirectResult.user.getIdToken();
+            await syncFirebaseSession(idToken);
+            return;
+          }
+        } catch (err) {
+          const code = (err as { code?: string })?.code;
+          if (code === "auth/unauthorized-domain") {
+            setAuthError(
+              `Domain "${window.location.hostname}" is not authorized in Firebase. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+            );
+          } else if (err instanceof Error) {
+            setAuthError(err.message);
+          }
+        }
+      }
+      await loadAccount();
+    };
+    init();
   }, []);
 
   const syncFirebaseSession = async (
@@ -139,7 +165,7 @@ export default function AccountPage() {
   const handleFirebaseGoogleAuth = async () => {
     setAuthError("");
     if (!isFirebaseConfigured()) {
-      setAuthError("Firebase configuration is missing in .env.local.");
+      setAuthError("Firebase configuration is missing in environment variables.");
       return;
     }
     setGoogleLoading(true);
@@ -149,9 +175,25 @@ export default function AccountPage() {
       const idToken = await credential.user.getIdToken();
       await syncFirebaseSession(idToken);
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : "Google sign-in failed"
-      );
+      const code = (err as { code?: string })?.code;
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/cancelled-popup-request" ||
+        code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        const { auth, googleProvider } = getFirebaseAuth();
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      if (code === "auth/unauthorized-domain") {
+        setAuthError(
+          `Domain "${window.location.hostname}" is not authorized in Firebase. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else {
+        setAuthError(
+          err instanceof Error ? err.message : "Google sign-in failed"
+        );
+      }
     } finally {
       setGoogleLoading(false);
     }

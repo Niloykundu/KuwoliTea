@@ -44,6 +44,11 @@ export default function CartPage() {
     useCart();
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState("");
+  const [appliedPromoPct, setAppliedPromoPct] = useState(0);
+  const [appliedPromoTarget, setAppliedPromoTarget] = useState<{
+    productId: number | null;
+    category: string;
+  }>({ productId: null, category: "" });
   const [promoMsg, setPromoMsg] = useState("");
   const [giftCard, setGiftCard] = useState(false);
   const [upsells, setUpsells] = useState<Product[]>([]);
@@ -61,6 +66,11 @@ export default function CartPage() {
     order_number: string;
     total: number;
   } | null>(null);
+  const [deliveryCharge, setDeliveryCharge] = useState(49);
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState(999);
+  const [gstPercent, setGstPercent] = useState(0);
+  const [otherChargeLabel, setOtherChargeLabel] = useState("Packaging & Handling");
+  const [otherChargeAmount, setOtherChargeAmount] = useState(0);
 
   useEffect(() => {
     fetch("/api/products")
@@ -76,8 +86,17 @@ export default function CartPage() {
     Promise.all([
       fetch("/api/auth/me").then((r) => r.json()),
       fetch("/api/addresses").then((r) => r.json()),
+      fetch("/api/content").then((r) => r.json()),
     ])
-      .then(([meData, addrData]) => {
+      .then(([meData, addrData, contentData]) => {
+        const s = contentData?.content?.shipping_settings;
+        if (s) {
+          setDeliveryCharge(Math.max(0, Number(s.delivery_charge ?? 49)));
+          setFreeShippingThreshold(Math.max(0, Number(s.free_delivery_threshold ?? 999)));
+          setGstPercent(Math.min(50, Math.max(0, Number(s.gst_percent ?? 0))));
+          setOtherChargeLabel(String(s.other_charge_label || "Packaging & Handling"));
+          setOtherChargeAmount(Math.max(0, Number(s.other_charge_amount ?? 0)));
+        }
         if (meData?.user) {
           setIsLoggedIn(true);
           setCustomerName(meData.user.name || "");
@@ -157,23 +176,74 @@ export default function CartPage() {
     }
   };
 
-  const discount = appliedPromo === "KUWOLI10" ? Number((subtotal * 0.1).toFixed(2)) : 0;
+  const eligiblePromoSubtotal = appliedPromoTarget.productId
+    ? items
+        .filter((i) => i.product_id === appliedPromoTarget.productId)
+        .reduce((sum, i) => sum + i.price * i.quantity, 0)
+    : appliedPromoTarget.category
+    ? items
+        .filter(
+          (i) =>
+            i.category.toLowerCase() === appliedPromoTarget.category.toLowerCase()
+        )
+        .reduce((sum, i) => sum + i.price * i.quantity, 0)
+    : subtotal;
+  const discount =
+    appliedPromoPct > 0
+      ? Number(((eligiblePromoSubtotal * appliedPromoPct) / 100).toFixed(2))
+      : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
-  const freeShippingThreshold = 999;
-  const remainingForFree = Math.max(0, freeShippingThreshold - discountedSubtotal);
-  const progressPct = Math.min(100, (discountedSubtotal / freeShippingThreshold) * 100);
-  const shipping = items.length === 0 ? 0 : remainingForFree === 0 ? 0 : 49;
-  const total = Number((discountedSubtotal + shipping).toFixed(2));
+  const remainingForFree =
+    freeShippingThreshold > 0
+      ? Math.max(0, freeShippingThreshold - discountedSubtotal)
+      : 0;
+  const progressPct =
+    freeShippingThreshold > 0
+      ? Math.min(100, (discountedSubtotal / freeShippingThreshold) * 100)
+      : 100;
+  const shipping =
+    items.length === 0
+      ? 0
+      : freeShippingThreshold > 0 && remainingForFree === 0
+      ? 0
+      : deliveryCharge;
+  const gstAmount =
+    items.length === 0 || gstPercent <= 0
+      ? 0
+      : Number(((discountedSubtotal * gstPercent) / 100).toFixed(2));
+  const otherCharge = items.length === 0 ? 0 : otherChargeAmount;
+  const total = Number((discountedSubtotal + shipping + gstAmount + otherCharge).toFixed(2));
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = promoInput.trim().toUpperCase();
-    if (code === "KUWOLI10") {
-      setAppliedPromo("KUWOLI10");
-      setPromoMsg("10% Harvest Club discount applied");
-    } else {
+    if (!code) return;
+    try {
+      const res = await fetch(`/api/discounts?code=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (res.ok && data?.promo) {
+        const targetProdId = data.promo.target_product_id
+          ? Number(data.promo.target_product_id)
+          : null;
+        const targetCat = String(data.promo.target_category || "");
+        const targetLabel =
+          data.promo.target_product_name || targetCat || "all items";
+        setAppliedPromo(data.promo.code);
+        setAppliedPromoPct(Number(data.promo.discount_percent) || 0);
+        setAppliedPromoTarget({ productId: targetProdId, category: targetCat });
+        setPromoMsg(
+          `${data.promo.discount_percent}% discount (${data.promo.code}) applied for ${targetLabel}`
+        );
+      } else {
+        setAppliedPromo("");
+        setAppliedPromoPct(0);
+        setAppliedPromoTarget({ productId: null, category: "" });
+        setPromoMsg(data.error || "Invalid or inactive promo code");
+      }
+    } catch {
       setAppliedPromo("");
-      setPromoMsg("Invalid code. Try KUWOLI10");
+      setAppliedPromoPct(0);
+      setPromoMsg("Could not verify promo code");
     }
   };
 
@@ -393,7 +463,9 @@ export default function CartPage() {
                     )}
                   </span>
                   <span className="font-mono-label text-[10px] tracking-[0.1em] text-[#994828]">
-                    FREE @ ₹999
+                    {freeShippingThreshold > 0
+                      ? `FREE @ ${formatINR(freeShippingThreshold)}`
+                      : `DELIVERY ${formatINR(deliveryCharge)}`}
                   </span>
                 </div>
                 <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE3]">
@@ -593,6 +665,18 @@ export default function CartPage() {
                       {shipping === 0 ? "FREE" : formatINR(shipping)}
                     </span>
                   </div>
+                  {gstAmount > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-[#4C5C58]">GST ({gstPercent}%)</span>
+                      <span className="font-medium">{formatINR(gstAmount)}</span>
+                    </div>
+                  )}
+                  {otherCharge > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-[#4C5C58]">{otherChargeLabel}</span>
+                      <span className="font-medium">{formatINR(otherCharge)}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-5 flex items-baseline justify-between border-t border-[#E6E0D4] pt-4">

@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Plus, Upload, X } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
-import { formatINR } from "@/lib/currency";
+import { formatINR, applyDiscount } from "@/lib/currency";
 
 const ARTWORK_OPTIONS = [
+  "/api/uploads/packets/kuwoli-tea-packet.jpg",
   "/api/uploads/packets/kuwoli-classic.jpg",
   "/api/uploads/packets/gold-reserve.jpg",
   "/api/uploads/packets/misty-green-leaf.jpg",
@@ -17,13 +18,74 @@ const ARTWORK_OPTIONS = [
 ];
 
 export default function AddBlendPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-xs text-[#5C6B67]">Loading form...</div>}>
+      <AddProductForm />
+    </Suspense>
+  );
+}
+
+function AddProductForm() {
   const router = useRouter();
-  const [name, setName] = useState("Monsoon Reserve");
-  const [sku, setSku] = useState("KW-MR-250");
-  const [category, setCategory] = useState("Second Flush");
+  const searchParams = useSearchParams();
+  const rawType = searchParams.get("type");
+  const mode: "blend" | "combo" | "trial" =
+    rawType === "combo" ? "combo" : rawType === "trial" ? "trial" : "blend";
+
+  const [name, setName] = useState(
+    mode === "combo"
+      ? "Kuwoli Tea Combo Pack"
+      : mode === "trial"
+      ? "Kuwoli Tea Trial Pack"
+      : "Kuwoli Tea"
+  );
+  const [sku, setSku] = useState(
+    mode === "combo"
+      ? "KW-COMBO-01"
+      : mode === "trial"
+      ? "KW-TRIAL-50"
+      : "KW-TEA-250"
+  );
+  const [category, setCategory] = useState(
+    mode === "combo"
+      ? "Combo Packs"
+      : mode === "trial"
+      ? "Trial Packs"
+      : "Assam Origin Tea"
+  );
+  const [availableCategories, setAvailableCategories] = useState<string[]>([
+    "Assam Origin Tea",
+    "Trial Packs",
+    "Combo Packs",
+    "Second Flush",
+    "First Flush",
+    "Green & Spiced",
+    "Gift Sets",
+  ]);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+
+  useEffect(() => {
+    fetch("/api/products?includeDrafts=true")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.products)) {
+          const fromDb = d.products
+            .map((p: { category?: string }) => String(p.category || "").trim())
+            .filter(Boolean);
+          setAvailableCategories((prev) => Array.from(new Set([...prev, ...fromDb])));
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [origin, setOrigin] = useState("Upper Assam · Dibrugarh");
-  const [weight, setWeight] = useState("250G");
-  const [price, setPrice] = useState("480");
+  const [weight, setWeight] = useState(
+    mode === "combo" ? "Combo Pack" : mode === "trial" ? "50g Pack of 2" : "250G"
+  );
+  const [price, setPrice] = useState(
+    mode === "combo" ? "145" : mode === "trial" ? "55" : "100"
+  );
+  const [discountPercent, setDiscountPercent] = useState("0");
   const [stock, setStock] = useState("240");
   const [lowStockThreshold, setLowStockThreshold] = useState("35");
   const [tastingNotes, setTastingNotes] = useState(
@@ -36,11 +98,72 @@ export default function AddBlendPage() {
   const [steepTime, setSteepTime] = useState("3–4 minutes");
   const [imageUrl, setImageUrl] = useState(ARTWORK_OPTIONS[0]);
   const [images, setImages] = useState<string[]>([ARTWORK_OPTIONS[0]]);
-  const [quantityOptions, setQuantityOptions] = useState<Array<{ label: string; price: string }>>([
-    { label: "100G", price: "240" },
-    { label: "250G", price: "480" },
-    { label: "500G", price: "890" },
-  ]);
+  const [quantityOptions, setQuantityOptions] = useState<
+    Array<{ label: string; price: string; pack_count?: string; badge?: string; image_url?: string }>
+  >(
+    mode === "trial"
+      ? [{ label: "50g Pack of 2", price: "55", pack_count: "2", badge: "Trial Pack", image_url: "" }]
+      : mode === "combo"
+      ? [{ label: "Combo Pack", price: "145", pack_count: "1", badge: "Combo Offer", image_url: "" }]
+      : [
+          { label: "250g Pack", price: "100", pack_count: "1", badge: "Popular", image_url: "" },
+          { label: "500g Pack", price: "190", pack_count: "1", badge: "Value Pack", image_url: "" },
+        ]
+  );
+  const [isCombo, setIsCombo] = useState(mode === "combo");
+  const [comboItems, setComboItems] = useState<
+    Array<{ name: string; weight: string; qty: string }>
+  >(
+    mode === "combo"
+      ? [
+          { name: "Kuwoli Tea", weight: "250G", qty: "1" },
+          { name: "Kuwoli Tea Trial Pack", weight: "50g Pack of 2", qty: "1" },
+        ]
+      : []
+  );
+
+  useEffect(() => {
+    if (mode === "combo") {
+      setCategory("Combo Packs");
+      setIsCombo(true);
+      setWeight("Combo Pack");
+      setPrice("145");
+      setSku("KW-COMBO-01");
+      setName("Kuwoli Tea Combo Pack");
+      setQuantityOptions([
+        { label: "Combo Pack", price: "145", pack_count: "1", badge: "Combo Offer", image_url: "" },
+      ]);
+      setComboItems((prev) =>
+        prev.length > 0
+          ? prev
+          : [
+              { name: "Kuwoli Tea", weight: "250G", qty: "1" },
+              { name: "Kuwoli Tea Trial Pack", weight: "50g Pack of 2", qty: "1" },
+            ]
+      );
+    } else if (mode === "trial") {
+      setCategory("Trial Packs");
+      setIsCombo(false);
+      setWeight("50g Pack of 2");
+      setPrice("55");
+      setSku("KW-TRIAL-50");
+      setName("Kuwoli Tea Trial Pack");
+      setQuantityOptions([
+        { label: "50g Pack of 2", price: "55", pack_count: "2", badge: "Trial Pack", image_url: "" },
+      ]);
+    } else {
+      setCategory("Assam Origin Tea");
+      setIsCombo(false);
+      setWeight("250G");
+      setPrice("100");
+      setSku("KW-TEA-250");
+      setName("Kuwoli Tea");
+      setQuantityOptions([
+        { label: "250g Pack", price: "100", pack_count: "1", badge: "Popular", image_url: "" },
+        { label: "500g Pack", price: "190", pack_count: "1", badge: "Value Pack", image_url: "" },
+      ]);
+    }
+  }, [mode]);
   const [status, setStatus] = useState<"PUBLISHED" | "DRAFT">("PUBLISHED");
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -90,19 +213,41 @@ export default function AddBlendPage() {
     setImages((prev) => {
       const next = prev.filter((u) => u !== url);
       if (imageUrl === url) {
-        setImageUrl(next[0] || ARTWORK_OPTIONS[0]);
+        setImageUrl(next[0] || "");
       }
-      return next.length > 0 ? next : [ARTWORK_OPTIONS[0]];
+      return next;
     });
+    setQuantityOptions((prev) =>
+      prev.map((opt) => (opt.image_url === url ? { ...opt, image_url: "" } : opt))
+    );
   };
 
   const handleSubmit = async (targetStatus: "PUBLISHED" | "DRAFT") => {
     setSaving(true);
     setError("");
     try {
-      const cleanedOptions = quantityOptions
-        .map((o) => ({ label: o.label.trim(), price: Number(o.price) }))
-        .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
+      const cleanedOptions =
+        mode === "combo"
+          ? []
+          : quantityOptions
+              .map((o) => ({
+                label: o.label.trim(),
+                price: Number(o.price),
+                pack_count: Math.max(1, Number(o.pack_count) || 1),
+                badge: (o.badge || "").trim(),
+                image_url: (o.image_url || "").trim(),
+              }))
+              .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
+
+      const cleanedComboItems = isCombo
+        ? comboItems
+            .map((c) => ({
+              name: c.name.trim(),
+              weight: c.weight.trim(),
+              qty: Math.max(1, Number(c.qty) || 1),
+            }))
+            .filter((c) => c.name)
+        : [];
 
       const res = await fetch("/api/products", {
         method: "POST",
@@ -114,6 +259,7 @@ export default function AddBlendPage() {
           origin,
           weight,
           price: Number(price),
+          discount_percent: Math.min(90, Math.max(0, Math.round(Number(discountPercent) || 0))),
           stock: Number(stock),
           low_stock_threshold: Number(lowStockThreshold),
           tasting_notes: tastingNotes,
@@ -123,6 +269,8 @@ export default function AddBlendPage() {
           image_url: images[0] || imageUrl,
           images,
           quantity_options: cleanedOptions,
+          is_combo: isCombo,
+          combo_items: cleanedComboItems,
           status: targetStatus,
         }),
       });
@@ -149,12 +297,53 @@ export default function AddBlendPage() {
             </Link>
             <div>
               <div className="font-mono-label text-[10px] tracking-[0.14em] text-[#994828]">
-                CATALOG · NEW SKU
+                {mode === "combo"
+                  ? "CATALOG · NEW COMBO PACK"
+                  : mode === "trial"
+                  ? "CATALOG · NEW TRIAL PACK"
+                  : "CATALOG · NEW BLEND"}
               </div>
               <h1 className="font-serif-display text-2xl font-semibold">
-                Add New Tea Blend
+                {mode === "combo"
+                  ? "Add Combo Pack"
+                  : mode === "trial"
+                  ? "Add Trial Pack"
+                  : "Add New Tea Blend"}
               </h1>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/catalog/new"
+              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${
+                mode === "blend"
+                  ? "bg-[#13342F] text-white"
+                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
+              }`}
+            >
+              SINGLE BLEND
+            </Link>
+            <Link
+              href="/admin/catalog/new?type=combo"
+              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${
+                mode === "combo"
+                  ? "bg-[#994828] text-white"
+                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
+              }`}
+            >
+              COMBO PACK
+            </Link>
+            <Link
+              href="/admin/catalog/new?type=trial"
+              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${
+                mode === "trial"
+                  ? "bg-[#13342F] text-white"
+                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
+              }`}
+            >
+              TRIAL PACK
+            </Link>
           </div>
 
           <div className="flex items-center gap-3">
@@ -173,7 +362,15 @@ export default function AddBlendPage() {
               className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-4 py-2 font-mono-label text-[11px] font-semibold tracking-[0.1em] text-[#FAF6EE] hover:bg-[#1B463F]"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>{saving ? "SAVING..." : "PUBLISH BLEND"}</span>
+              <span>
+                {saving
+                  ? "SAVING..."
+                  : mode === "combo"
+                  ? "PUBLISH COMBO"
+                  : mode === "trial"
+                  ? "PUBLISH TRIAL PACK"
+                  : "PUBLISH BLEND"}
+              </span>
             </button>
           </div>
         </div>
@@ -221,19 +418,57 @@ export default function AddBlendPage() {
                   />
                 </div>
                 <div>
-                  <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                    HARVEST FLUSH
-                  </label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                  >
-                    <option>Second Flush</option>
-                    <option>First Flush</option>
-                    <option>Green &amp; Spiced</option>
-                    <option>Gift Sets</option>
-                  </select>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="font-mono-label block text-[10px] text-[#5C6B67]">
+                      HARVEST FLUSH / CATEGORY
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setAddingCategory((v) => !v)}
+                      className="font-mono-label text-[10px] font-semibold text-[#994828] hover:underline"
+                    >
+                      {addingCategory ? "CANCEL" : "+ ADD NEW"}
+                    </button>
+                  </div>
+                  {addingCategory ? (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="e.g. Autumn Flush"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        className="flex-1 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = newCategoryName.trim();
+                          if (!trimmed) return;
+                          setAvailableCategories((prev) =>
+                            Array.from(new Set([...prev, trimmed]))
+                          );
+                          setCategory(trimmed);
+                          setNewCategoryName("");
+                          setAddingCategory(false);
+                        }}
+                        className="rounded bg-[#13342F] px-3 py-2 font-mono-label text-[10px] font-semibold text-[#FAF6EE]"
+                      >
+                        USE
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                    >
+                      {availableCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <div>
                   <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
@@ -260,28 +495,39 @@ export default function AddBlendPage() {
               <div className="mt-4 grid gap-4 sm:grid-cols-4">
                 <div>
                   <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                    NET WEIGHT
+                    {mode === "combo" ? "COMBO PACK LABEL / WEIGHT" : "NET WEIGHT"}
                   </label>
-                  <select
+                  <input
+                    type="text"
                     value={weight}
                     onChange={(e) => setWeight(e.target.value)}
+                    placeholder={mode === "combo" ? "e.g. Combo Pack (300g)" : "e.g. 250G"}
                     className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                  >
-                    <option>250G</option>
-                    <option>200G</option>
-                    <option>150G</option>
-                    <option>3 × 150G</option>
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
-                    PRICE (₹ INR)
+                    {mode === "combo" ? "COMBO OVERALL PRICE (₹ INR)" : "PRICE (₹ INR)"}
                   </label>
                   <input
                     type="number"
                     step="1"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
+                    className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="font-mono-label mb-1 block text-[10px] text-[#5C6B67]">
+                    DISCOUNT (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    step="1"
+                    value={discountPercent}
+                    onChange={(e) => setDiscountPercent(e.target.value)}
                     className="w-full rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
                   />
                 </div>
@@ -309,76 +555,272 @@ export default function AddBlendPage() {
                 </div>
               </div>
 
+              {mode !== "combo" && (
               <div className="mt-5 border-t border-[#E6E0D4] pt-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F]">
-                      QUANTITY / PACK OPTIONS (₹)
+                      PACK / MULTI-PACK QUANTITY OPTIONS (₹)
                     </div>
                     <p className="mt-0.5 text-[11px] text-[#5C6B67]">
-                      Customers can choose from these pack sizes on the product page.
+                      Offer single weights or multi-pack bundles (Pack of 2, Pack of 3, etc.) on this product.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setQuantityOptions((prev) => [
-                        ...prev,
-                        { label: "500G", price: String(Number(price || 0) * 2) },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-[#13342F] px-2.5 py-1.5 font-mono-label text-[10px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white"
-                  >
-                    <Plus className="h-3 w-3" />
-                    <span>ADD OPTION</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[1, 2, 3, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() =>
+                          setQuantityOptions((prev) => [
+                            ...prev,
+                            {
+                              label: n === 1 ? `1 Pack (${weight})` : `Pack of ${n} (${n} × ${weight})`,
+                              pack_count: String(n),
+                              price: String(Math.round(Number(price || 0) * n * (n > 1 ? 0.92 : 1))),
+                              badge: n > 1 ? `Multi-Pack` : "",
+                            },
+                          ])
+                        }
+                        className="rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2 py-1 font-mono-label text-[9px] font-semibold text-[#13342F] hover:border-[#13342F]"
+                      >
+                        +{n} PACK{n > 1 ? "S" : ""}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuantityOptions((prev) => [
+                          ...prev,
+                          { label: "", pack_count: "1", price: price || "480", badge: "" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-[#13342F] px-2.5 py-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>CUSTOM</span>
+                    </button>
+                  </div>
                 </div>
 
                 {quantityOptions.length > 0 && (
-                  <div className="mt-3 space-y-2">
+                  <div className="mt-3 space-y-2.5">
                     {quantityOptions.map((opt, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          placeholder="e.g. 100G, 250G, 500G"
-                          value={opt.label}
-                          onChange={(e) =>
-                            setQuantityOptions((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, label: e.target.value } : row
+                      <div key={idx} className="rounded border border-[#E6E0D4] bg-[#FAF6EE]/60 p-2.5 space-y-2">
+                        <div className="grid grid-cols-12 items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="e.g. Pack of 2 (2 × 250G)"
+                            value={opt.label}
+                            onChange={(e) =>
+                              setQuantityOptions((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, label: e.target.value } : row
+                                )
                               )
-                            )
-                          }
-                          className="flex-1 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                        />
-                        <input
-                          type="number"
-                          step="1"
-                          placeholder="Price in ₹"
-                          value={opt.price}
-                          onChange={(e) =>
-                            setQuantityOptions((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, price: e.target.value } : row
+                            }
+                            className="col-span-5 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Packs"
+                            value={opt.pack_count || "1"}
+                            onChange={(e) =>
+                              setQuantityOptions((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, pack_count: e.target.value } : row
+                                )
                               )
-                            )
-                          }
-                          className="w-32 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-3 py-2 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setQuantityOptions((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="rounded border border-[#D8D2C5] p-2 text-[#994828] hover:bg-[#994828] hover:text-white"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                            }
+                            className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                          />
+                          <input
+                            type="number"
+                            step="1"
+                            placeholder="₹ Price"
+                            value={opt.price}
+                            onChange={(e) =>
+                              setQuantityOptions((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, price: e.target.value } : row
+                                )
+                              )
+                            }
+                            className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Tag (Save ₹60)"
+                            value={opt.badge || ""}
+                            onChange={(e) =>
+                              setQuantityOptions((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, badge: e.target.value } : row
+                                )
+                              )
+                            }
+                            className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-2 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setQuantityOptions((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="col-span-1 flex justify-center rounded border border-[#D8D2C5] bg-white p-2 text-[#994828] hover:bg-[#994828] hover:text-white"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <img
+                            src={opt.image_url || images[0] || imageUrl}
+                            alt={opt.label || "Option"}
+                            className="h-8 w-8 rounded border border-[#D8D2C5] bg-white object-cover"
+                          />
+                          <select
+                            value={opt.image_url || ""}
+                            onChange={(e) =>
+                              setQuantityOptions((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, image_url: e.target.value } : row
+                                )
+                              )
+                            }
+                            className="flex-1 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-[11px]"
+                          >
+                            <option value="">Packet Image: Use Primary Photo</option>
+                            {Array.from(new Set([...images, ...ARTWORK_OPTIONS])).map((u, uIdx) => (
+                              <option key={u} value={u}>
+                                Image #{uIdx + 1} ({u.split("/").pop()})
+                              </option>
+                            ))}
+                          </select>
+                          <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#13342F] bg-white px-2.5 py-1.5 font-mono-label text-[9px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white">
+                            <Upload className="h-3 w-3" />
+                            <span>UPLOAD</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                setUploadingImage(true);
+                                try {
+                                  const fd = new FormData();
+                                  fd.append("file", f);
+                                  const r = await fetch("/api/uploads", { method: "POST", body: fd });
+                                  const d = await r.json();
+                                  if (r.ok && d.url) {
+                                    setQuantityOptions((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, image_url: d.url } : row
+                                      )
+                                    );
+                                  }
+                                } finally {
+                                  setUploadingImage(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
+              )}
+
+              {/* Combo Pack Builder (only in Combo mode) */}
+              {mode === "combo" && (
+              <div className="mt-5 border-t border-[#E6E0D4] pt-4">
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <div>
+                    <div className="font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F]">
+                      COMBO PACK BUILDER
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#5C6B67]">
+                      Enable to list multiple teas/packets included inside this combo pack.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isCombo}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsCombo(checked);
+                      if (checked && comboItems.length === 0) {
+                        setComboItems([{ name: "Kuwoli Classic", weight: "250G", qty: "1" }]);
+                      }
+                    }}
+                    className="h-4 w-4 accent-[#13342F]"
+                  />
+                </label>
+
+                {isCombo && (
+                  <div className="mt-3 space-y-2 rounded border border-[#E6E0D4] bg-[#FAF6EE] p-3">
+                    {comboItems.map((ci, idx) => (
+                      <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Tea / Blend Name"
+                          value={ci.name}
+                          onChange={(e) =>
+                            setComboItems((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+                            )
+                          }
+                          className="col-span-6 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Weight (250G)"
+                          value={ci.weight}
+                          onChange={(e) =>
+                            setComboItems((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, weight: e.target.value } : row))
+                            )
+                          }
+                          className="col-span-3 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Qty"
+                          value={ci.qty}
+                          onChange={(e) =>
+                            setComboItems((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, qty: e.target.value } : row))
+                            )
+                          }
+                          className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setComboItems((prev) => prev.filter((_, i) => i !== idx))}
+                          className="col-span-1 flex justify-center text-[#994828] hover:opacity-75"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setComboItems((prev) => [...prev, { name: "", weight: "250G", qty: "1" }])
+                      }
+                      className="inline-flex items-center gap-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:underline"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>ADD ANOTHER ITEM TO COMBO</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+              )}
             </div>
 
             <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
@@ -450,36 +892,42 @@ export default function AddBlendPage() {
                 </span>
               </p>
 
-              <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
-                {images.map((url, idx) => (
-                  <div
-                    key={`${url}-${idx}`}
-                    className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1 ${
-                      idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
-                    }`}
-                  >
-                    <img src={url} alt={`Gallery ${idx + 1}`} className="h-20 w-full rounded object-cover" />
-                    <div className="mt-1 flex items-center justify-between gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setPrimaryImage(url)}
-                        className="font-mono-label text-[9px] text-[#13342F] hover:underline"
-                      >
-                        {idx === 0 ? "PRIMARY" : "SET PRIMARY"}
-                      </button>
-                      {images.length > 1 && (
+              {images.length === 0 ? (
+                <div className="mt-4 rounded border border-dashed border-[#D8D2C5] bg-[#FAF6EE] p-4 text-center text-xs text-[#5C6B67]">
+                  No images in Packet Gallery yet. Upload a photo or choose a studio preset below.
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
+                  {images.map((url, idx) => (
+                    <div
+                      key={`${url}-${idx}`}
+                      className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1 ${
+                        idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
+                      }`}
+                    >
+                      <img src={url} alt={`Gallery ${idx + 1}`} className="h-20 w-full rounded object-cover" />
+                      <div className="mt-1 flex items-center justify-between gap-1">
                         <button
                           type="button"
+                          onClick={() => setPrimaryImage(url)}
+                          className="font-mono-label text-[9px] text-[#13342F] hover:underline"
+                        >
+                          {idx === 0 ? "PRIMARY" : "SET PRIMARY"}
+                        </button>
+                        <button
+                          type="button"
+                          title="Delete image from gallery"
                           onClick={() => removeGalleryImage(url)}
-                          className="text-[#994828] hover:opacity-75"
+                          className="inline-flex items-center gap-0.5 font-mono-label text-[9px] font-semibold text-[#994828] hover:underline"
                         >
                           <X className="h-3 w-3" />
+                          <span>DELETE</span>
                         </button>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-4 border-t border-[#E6E0D4] pt-4">
                 <div className="font-mono-label mb-2 text-[10px] text-[#5C6B67]">
@@ -560,7 +1008,12 @@ export default function AddBlendPage() {
                     {name || "Untitled Blend"}
                   </h3>
                   <span className="font-mono-label text-sm font-semibold text-[#994828]">
-                    {formatINR(Number(price || 0))}
+                    {formatINR(applyDiscount(Number(price || 0), Number(discountPercent || 0)))}
+                    {Number(discountPercent || 0) > 0 && (
+                      <span className="ml-1.5 text-xs text-[#5C6B67] line-through">
+                        {formatINR(Number(price || 0))}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-[#4C5C58]">

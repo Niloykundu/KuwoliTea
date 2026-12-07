@@ -7,7 +7,7 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { useCart } from "@/components/CartContext";
 import { Reveal } from "@/components/Reveal";
-import { formatINR } from "@/lib/currency";
+import { formatINR, applyDiscount } from "@/lib/currency";
 
 interface Product {
   id: number;
@@ -19,18 +19,11 @@ interface Product {
   badge: string;
   weight: string;
   price: number;
+  discount_percent?: number;
   stock: number;
   tasting_notes: string;
   image_url: string;
 }
-
-const CATEGORIES = [
-  "ALL BLENDS",
-  "SECOND FLUSH",
-  "FIRST FLUSH",
-  "GREEN & SPICED",
-  "GIFT SETS",
-];
 
 export function PacketTeasClient({
   initialProducts,
@@ -41,6 +34,13 @@ export function PacketTeasClient({
   const [sort, setSort] = useState("featured");
   const [addedId, setAddedId] = useState<number | null>(null);
   const { addItem } = useCart();
+
+  const categories = useMemo(() => {
+    const unique = Array.from(
+      new Set(initialProducts.map((p) => p.category.toUpperCase()).filter(Boolean))
+    );
+    return ["ALL BLENDS", ...unique];
+  }, [initialProducts]);
 
   const products = useMemo(() => {
     let list = initialProducts;
@@ -67,7 +67,7 @@ export function PacketTeasClient({
       sku: p.sku,
       weight: p.weight,
       category: p.category,
-      price: p.price,
+      price: applyDiscount(p.price, p.discount_percent),
       image_url: p.image_url,
     });
     setAddedId(p.id);
@@ -110,7 +110,7 @@ export function PacketTeasClient({
       <section className="border-b border-[#D8D2C5] bg-[#FAF6EE]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            {CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const active = activeCategory === cat;
               return (
                 <button
@@ -180,7 +180,12 @@ export function PacketTeasClient({
                       {p.name}
                     </h2>
                     <span className="font-mono-label text-sm font-semibold text-[#994828]">
-                      {formatINR(p.price)}
+                      {formatINR(applyDiscount(p.price, p.discount_percent))}
+                      {(p.discount_percent ?? 0) > 0 && (
+                        <span className="ml-1.5 text-[10px] text-[#5C6B67] line-through">
+                          {formatINR(p.price)}
+                        </span>
+                      )}
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#4C5C58]">

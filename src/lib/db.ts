@@ -89,6 +89,9 @@ async function initSchemaAndSeed(pool: Pool) {
       description TEXT NOT NULL DEFAULT '',
       images JSONB NOT NULL DEFAULT '[]'::jsonb,
       quantity_options JSONB NOT NULL DEFAULT '[]'::jsonb,
+      is_combo BOOLEAN NOT NULL DEFAULT FALSE,
+      combo_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+      discount_percent INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'PUBLISHED',
       featured_order INTEGER NOT NULL DEFAULT 99,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -97,6 +100,26 @@ async function initSchemaAndSeed(pool: Pool) {
     ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
     ALTER TABLE products ADD COLUMN IF NOT EXISTS images JSONB NOT NULL DEFAULT '[]'::jsonb;
     ALTER TABLE products ADD COLUMN IF NOT EXISTS quantity_options JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS is_combo BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS combo_items JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS discount_percent INTEGER NOT NULL DEFAULT 0;
+
+    CREATE TABLE IF NOT EXISTS promo_codes (
+      id SERIAL PRIMARY KEY,
+      code TEXT UNIQUE NOT NULL,
+      discount_percent INTEGER NOT NULL DEFAULT 10,
+      target_product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
+      target_category TEXT NOT NULL DEFAULT '',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS target_product_id INTEGER REFERENCES products(id) ON DELETE CASCADE;
+    ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS target_category TEXT NOT NULL DEFAULT '';
+
+    INSERT INTO promo_codes (code, discount_percent, active)
+    VALUES ('KUWOLI10', 10, TRUE)
+    ON CONFLICT (code) DO NOTHING;
 
     CREATE TABLE IF NOT EXISTS hero_slides (
       id SERIAL PRIMARY KEY,
@@ -136,12 +159,19 @@ async function initSchemaAndSeed(pool: Pool) {
       promo_code TEXT DEFAULT '',
       discount DOUBLE PRECISION NOT NULL DEFAULT 0,
       shipping DOUBLE PRECISION NOT NULL DEFAULT 0,
+      gst_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+      other_charge_label TEXT DEFAULT '',
+      other_charge_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
       subtotal DOUBLE PRECISION NOT NULL,
       total DOUBLE PRECISION NOT NULL,
       gift_card BOOLEAN NOT NULL DEFAULT FALSE,
       status TEXT NOT NULL DEFAULT 'PENDING',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS gst_amount DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS other_charge_label TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS other_charge_amount DOUBLE PRECISION NOT NULL DEFAULT 0;
 
     CREATE TABLE IF NOT EXISTS order_items (
       id SERIAL PRIMARY KEY,

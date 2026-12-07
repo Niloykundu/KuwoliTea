@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Leaf, Package, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Leaf, Package, Search, Trash2 } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
 
@@ -23,28 +23,62 @@ export default function AdminStockPage() {
   const [filter, setFilter] = useState<"ALL" | "IN_STOCK" | "LOW_STOCK">("ALL");
   const [search, setSearch] = useState("");
   const [restockingId, setRestockingId] = useState<number | null>(null);
+  const [customStock, setCustomStock] = useState<Record<number, string>>({});
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const loadProducts = async () => {
     const res = await fetch("/api/products?includeDrafts=true");
     const data = await res.json();
-    if (data?.products) setProducts(data.products);
+    if (data?.products) {
+      setProducts(data.products);
+      const nextMap: Record<number, string> = {};
+      for (const p of data.products as Product[]) {
+        nextMap[p.id] = String(p.stock);
+      }
+      setCustomStock(nextMap);
+    }
   };
 
   useEffect(() => {
     loadProducts();
   }, []);
 
-  const handleRestock = async (id: number) => {
+  const handleSetStock = async (id: number, exactStock: number) => {
     setRestockingId(id);
     try {
       const res = await fetch(`/api/products/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stockDelta: 25 }),
+        body: JSON.stringify({ stock: Math.max(0, Math.round(exactStock)) }),
       });
       if (res.ok) await loadProducts();
     } finally {
       setRestockingId(null);
+    }
+  };
+
+  const handleRestock = async (id: number, delta = 25) => {
+    setRestockingId(id);
+    try {
+      const res = await fetch(`/api/products/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stockDelta: delta }),
+      });
+      if (res.ok) await loadProducts();
+    } finally {
+      setRestockingId(null);
+    }
+  };
+
+  const handleDeleteProduct = async (p: Product) => {
+    if (!confirm(`Delete "${p.name}" (${p.sku}) from catalog and stock?`)) return;
+    setDeletingId(p.id);
+    try {
+      const res = await fetch(`/api/products/${p.id}`, { method: "DELETE" });
+      if (res.ok) await loadProducts();
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -237,13 +271,49 @@ export default function AdminStockPage() {
                         </span>
                       </td>
                       <td className="py-4 text-right">
-                        <button
-                          disabled={restockingId === p.id}
-                          onClick={() => handleRestock(p.id)}
-                          className="rounded border border-[#13342F] bg-white px-3 py-1.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#13342F] hover:bg-[#13342F] hover:text-white disabled:opacity-50"
-                        >
-                          {restockingId === p.id ? "ADDING..." : "+25 PACKS"}
-                        </button>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={customStock[p.id] ?? String(p.stock)}
+                            onChange={(e) =>
+                              setCustomStock((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.value,
+                              }))
+                            }
+                            className="w-20 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2.5 py-1.5 text-center font-mono-label text-xs focus:border-[#13342F] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={restockingId === p.id}
+                            onClick={() =>
+                              handleSetStock(p.id, Number(customStock[p.id] ?? p.stock) || 0)
+                            }
+                            className="rounded bg-[#13342F] px-3 py-1.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#FAF6EE] hover:bg-[#1B463F] disabled:opacity-50"
+                          >
+                            {restockingId === p.id ? "SAVING..." : "UPDATE"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={restockingId === p.id}
+                            onClick={() => handleRestock(p.id, 25)}
+                            className="rounded border border-[#13342F] bg-white px-2.5 py-1.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-[#13342F] hover:bg-[#13342F] hover:text-white disabled:opacity-50"
+                          >
+                            +25
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === p.id}
+                            onClick={() => handleDeleteProduct(p)}
+                            title="Delete SKU"
+                            className="inline-flex items-center gap-1 rounded border border-[#994828]/40 bg-white px-2.5 py-1.5 font-mono-label text-[10px] font-semibold text-[#994828] hover:bg-[#994828] hover:text-white disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>{deletingId === p.id ? "..." : "DELETE"}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

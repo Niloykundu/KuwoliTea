@@ -22,7 +22,16 @@ export interface CachedProduct {
   image_url: string;
   description?: string;
   images?: string[];
-  quantity_options?: Array<{ label: string; price: number }>;
+  quantity_options?: Array<{
+    label: string;
+    price: number;
+    pack_count?: number;
+    badge?: string;
+    image_url?: string;
+  }>;
+  is_combo?: boolean;
+  combo_items?: Array<{ name: string; weight: string; qty: number }>;
+  discount_percent?: number;
   status: string;
   featured_order: number;
   created_at: string;
@@ -111,7 +120,19 @@ export async function getSiteContent(): Promise<Record<string, unknown>> {
   const res = await pool.query("SELECT key, value FROM site_content");
   const content: Record<string, unknown> = { ...DEFAULT_SITE_CONTENT };
   for (const row of res.rows) {
-    content[row.key] = row.value;
+    const base = content[row.key];
+    if (
+      base &&
+      typeof base === "object" &&
+      !Array.isArray(base) &&
+      row.value &&
+      typeof row.value === "object" &&
+      !Array.isArray(row.value)
+    ) {
+      content[row.key] = { ...base, ...row.value };
+    } else {
+      content[row.key] = row.value;
+    }
   }
   store.content = { data: content, expiresAt: Date.now() + DATA_TTL_MS };
   return content;

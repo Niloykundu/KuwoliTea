@@ -81,6 +81,13 @@ export interface SiteContent {
     name: string;
     tagline: string;
   };
+  shipping_settings: {
+    delivery_charge: number;
+    free_delivery_threshold: number;
+    gst_percent: number;
+    other_charge_label: string;
+    other_charge_amount: number;
+  };
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
@@ -180,5 +187,12 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     logo_url: "",
     name: "Kuwoli",
     tagline: "JAGRITEE · ASSAM",
+  },
+  shipping_settings: {
+    delivery_charge: 49,
+    free_delivery_threshold: 999,
+    gst_percent: 0,
+    other_charge_label: "Packaging & Handling",
+    other_charge_amount: 0,
   },
 };

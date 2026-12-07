@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { CART_COOKIE, getSessionUser } from "@/lib/auth";
-import { invalidateDataCache } from "@/lib/data-cache";
+import { invalidateDataCache, getSiteContent } from "@/lib/data-cache";
 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
@@ -125,6 +125,7 @@ export async function POST(req: NextRequest) {
     quantity: number;
     unit_price: number;
     image_url: string;
+    category: string;
   }> = [];
 
   for (const reqItem of items) {
@@ -159,7 +160,12 @@ export async function POST(req: NextRequest) {
             String(reqItem.selected_weight).trim().toLowerCase()
         )
       : undefined;
-    const unitPrice = matchedOption ? Number(matchedOption.price) : Number(product.price);
+    const baseUnitPrice = matchedOption ? Number(matchedOption.price) : Number(product.price);
+    const prodDiscountPct = Math.min(90, Math.max(0, Number(product.discount_percent) || 0));
+    const unitPrice =
+      prodDiscountPct > 0
+        ? Number((baseUnitPrice * (1 - prodDiscountPct / 100)).toFixed(2))
+        : baseUnitPrice;
     const chosenWeight = matchedOption ? matchedOption.label : product.weight;
 
     subtotal += unitPrice * qty;
@@ -172,14 +178,57 @@ export async function POST(req: NextRequest) {
       quantity: qty,
       unit_price: unitPrice,
       image_url: product.image_url,
+      category: String(product.category || ""),
     });
   }
 
   const normalizedPromo = (promo_code || "").trim().toUpperCase();
-  const discount = normalizedPromo === "KUWOLI10" ? Number((subtotal * 0.1).toFixed(2)) : 0;
+  let discount = 0;
+  if (normalizedPromo) {
+    const promoRes = await pool.query(
+      "SELECT discount_percent, target_product_id, target_category FROM promo_codes WHERE UPPER(code) = $1 AND active = TRUE LIMIT 1",
+      [normalizedPromo]
+    );
+    const promo = promoRes.rows[0];
+    if (promo) {
+      const promoPct = Number(promo.discount_percent) || 0;
+      let eligibleSubtotal = subtotal;
+      if (promo.target_product_id) {
+        eligibleSubtotal = resolvedItems
+          .filter((i) => i.product_id === Number(promo.target_product_id))
+          .reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+      } else if (promo.target_category) {
+        const catLower = String(promo.target_category).trim().toLowerCase();
+        eligibleSubtotal = resolvedItems
+          .filter((i) => i.category.toLowerCase() === catLower)
+          .reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+      }
+      discount = promoPct > 0 ? Number(((eligibleSubtotal * promoPct) / 100).toFixed(2)) : 0;
+    }
+  }
   const discountedSubtotal = Math.max(0, subtotal - discount);
-  const shipping = discountedSubtotal >= 999 ? 0 : 49;
-  const total = Number((discountedSubtotal + shipping).toFixed(2));
+  const siteContent = await getSiteContent();
+  const shippingCfg = siteContent.shipping_settings as
+    | {
+        delivery_charge?: number;
+        free_delivery_threshold?: number;
+        gst_percent?: number;
+        other_charge_label?: string;
+        other_charge_amount?: number;
+      }
+    | undefined;
+  const deliveryCharge = Math.max(0, Number(shippingCfg?.delivery_charge ?? 49));
+  const freeThreshold = Math.max(0, Number(shippingCfg?.free_delivery_threshold ?? 999));
+  const gstPercent = Math.min(50, Math.max(0, Number(shippingCfg?.gst_percent ?? 0)));
+  const otherChargeLabel = String(shippingCfg?.other_charge_label || "Other Charges").trim();
+  const otherChargeAmount = Math.max(0, Number(shippingCfg?.other_charge_amount ?? 0));
+  const shipping =
+    freeThreshold > 0 && discountedSubtotal >= freeThreshold ? 0 : deliveryCharge;
+  const gstAmount =
+    gstPercent > 0 ? Number(((discountedSubtotal * gstPercent) / 100).toFixed(2)) : 0;
+  const total = Number(
+    (discountedSubtotal + shipping + gstAmount + otherChargeAmount).toFixed(2)
+  );
 
   const maxRes = await pool.query("SELECT COALESCE(MAX(id), 0)::int AS max_id FROM orders");
   const nextNum = 4093 + Number(maxRes.rows[0].max_id || 0);
@@ -188,8 +237,9 @@ export async function POST(req: NextRequest) {
   const orderRes = await pool.query(
     `INSERT INTO orders (
       order_number, user_id, customer_name, customer_email, delivery_address,
-      promo_code, discount, shipping, subtotal, total, gift_card, status
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'PENDING')
+      promo_code, discount, shipping, gst_amount, other_charge_label, other_charge_amount,
+      subtotal, total, gift_card, status
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'PENDING')
     RETURNING *`,
     [
       orderNumber,
@@ -200,6 +250,9 @@ export async function POST(req: NextRequest) {
       normalizedPromo,
       discount,
       shipping,
+      gstAmount,
+      otherChargeAmount > 0 ? otherChargeLabel : "",
+      otherChargeAmount,
       subtotal,
       total,
       Boolean(gift_card),
