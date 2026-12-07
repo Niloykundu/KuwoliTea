@@ -36,22 +36,22 @@ function AddProductForm() {
     mode === "combo"
       ? "Kuwoli Tea Combo Pack"
       : mode === "trial"
-      ? "Kuwoli Tea Trial Pack"
-      : "Kuwoli Tea"
+        ? "Kuwoli Tea Trial Pack"
+        : "Kuwoli Tea"
   );
   const [sku, setSku] = useState(
     mode === "combo"
       ? "KW-COMBO-01"
       : mode === "trial"
-      ? "KW-TRIAL-50"
-      : "KW-TEA-250"
+        ? "KW-TRIAL-50"
+        : "KW-TEA-250"
   );
   const [category, setCategory] = useState(
     mode === "combo"
       ? "Combo Packs"
       : mode === "trial"
-      ? "Trial Packs"
-      : "Assam Origin Tea"
+        ? "Trial Packs"
+        : "Assam Origin Tea"
   );
   const [availableCategories, setAvailableCategories] = useState<string[]>([
     "Assam Origin Tea",
@@ -76,7 +76,7 @@ function AddProductForm() {
           setAvailableCategories((prev) => Array.from(new Set([...prev, ...fromDb])));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
   const [origin, setOrigin] = useState("Upper Assam · Dibrugarh");
   const [weight, setWeight] = useState(
@@ -104,8 +104,8 @@ function AddProductForm() {
     mode === "trial"
       ? [{ label: "50g Pack of 2", price: "55", pack_count: "2", badge: "Trial Pack", image_url: "" }]
       : mode === "combo"
-      ? [{ label: "Combo Pack", price: "145", pack_count: "1", badge: "Combo Offer", image_url: "" }]
-      : [
+        ? [{ label: "Combo Pack", price: "145", pack_count: "1", badge: "Combo Offer", image_url: "" }]
+        : [
           { label: "250g Pack", price: "100", pack_count: "1", badge: "Popular", image_url: "" },
           { label: "500g Pack", price: "190", pack_count: "1", badge: "Value Pack", image_url: "" },
         ]
@@ -117,9 +117,9 @@ function AddProductForm() {
   >(
     mode === "combo"
       ? [
-          { name: "Kuwoli Tea", weight: "250G", qty: "1" },
-          { name: "Kuwoli Tea Trial Pack", weight: "50g Pack of 2", qty: "1" },
-        ]
+        { name: "Kuwoli Tea", weight: "250G", qty: "1" },
+        { name: "Kuwoli Tea Trial Pack", weight: "50g Pack of 2", qty: "1" },
+      ]
       : []
   );
 
@@ -138,9 +138,9 @@ function AddProductForm() {
         prev.length > 0
           ? prev
           : [
-              { name: "Kuwoli Tea", weight: "250G", qty: "1" },
-              { name: "Kuwoli Tea Trial Pack", weight: "50g Pack of 2", qty: "1" },
-            ]
+            { name: "Kuwoli Tea", weight: "250G", qty: "1" },
+            { name: "Kuwoli Tea Trial Pack", weight: "50g Pack of 2", qty: "1" },
+          ]
       );
     } else if (mode === "trial") {
       setCategory("Trial Packs");
@@ -257,12 +257,12 @@ function AddProductForm() {
 
       const cleanedComboItems = isCombo
         ? comboItems
-            .map((c) => ({
-              name: c.name.trim(),
-              weight: c.weight.trim(),
-              qty: Math.max(1, Number(c.qty) || 1),
-            }))
-            .filter((c) => c.name)
+          .map((c) => ({
+            name: c.name.trim(),
+            weight: c.weight.trim(),
+            qty: Math.max(1, Number(c.qty) || 1),
+          }))
+          .filter((c) => c.name)
         : [];
 
       const res = await fetch("/api/products", {
@@ -317,15 +317,15 @@ function AddProductForm() {
                 {mode === "combo"
                   ? "CATALOG · NEW COMBO PACK"
                   : mode === "trial"
-                  ? "CATALOG · NEW TRIAL PACK"
-                  : "CATALOG · NEW BLEND"}
+                    ? "CATALOG · NEW TRIAL PACK"
+                    : "CATALOG · NEW BLEND"}
               </div>
               <h1 className="font-serif-display text-2xl font-semibold">
                 {mode === "combo"
                   ? "Add Combo Pack"
                   : mode === "trial"
-                  ? "Add Trial Pack"
-                  : "Add New Tea Blend"}
+                    ? "Add Trial Pack"
+                    : "Add New Tea Blend"}
               </h1>
             </div>
           </div>
@@ -333,31 +333,28 @@ function AddProductForm() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/admin/catalog/new"
-              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${
-                mode === "blend"
-                  ? "bg-[#13342F] text-white"
-                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
-              }`}
+              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${mode === "blend"
+                ? "bg-[#13342F] text-white"
+                : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
+                }`}
             >
               SINGLE BLEND
             </Link>
             <Link
               href="/admin/catalog/new?type=combo"
-              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${
-                mode === "combo"
-                  ? "bg-[#994828] text-white"
-                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
-              }`}
+              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${mode === "combo"
+                ? "bg-[#994828] text-white"
+                : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
+                }`}
             >
               COMBO PACK
             </Link>
             <Link
               href="/admin/catalog/new?type=trial"
-              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${
-                mode === "trial"
-                  ? "bg-[#13342F] text-white"
-                  : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
-              }`}
+              className={`rounded-full px-3 py-1.5 font-mono-label text-[10px] tracking-[0.08em] ${mode === "trial"
+                ? "bg-[#13342F] text-white"
+                : "border border-[#D8D2C5] bg-[#FAF6EE] text-[#4C5C58]"
+                }`}
             >
               TRIAL PACK
             </Link>
@@ -383,10 +380,10 @@ function AddProductForm() {
                 {saving
                   ? "SAVING..."
                   : mode === "combo"
-                  ? "PUBLISH COMBO"
-                  : mode === "trial"
-                  ? "PUBLISH TRIAL PACK"
-                  : "PUBLISH BLEND"}
+                    ? "PUBLISH COMBO"
+                    : mode === "trial"
+                      ? "PUBLISH TRIAL PACK"
+                      : "PUBLISH BLEND"}
               </span>
             </button>
           </div>
@@ -694,8 +691,8 @@ function AddProductForm() {
                             opt.images && opt.images.length > 0
                               ? opt.images
                               : opt.image_url
-                              ? [opt.image_url]
-                              : [];
+                                ? [opt.image_url]
+                                : [];
                           const availablePool = Array.from(new Set([...images, ...ARTWORK_OPTIONS])).filter(
                             (u) => !optImgs.includes(u)
                           );
@@ -800,90 +797,90 @@ function AddProductForm() {
 
               {/* Combo Pack Builder (only in Combo mode) */}
               {mode === "combo" && (
-              <div className="mt-5 border-t border-[#E6E0D4] pt-4">
-                <label className="flex cursor-pointer items-center justify-between gap-3">
-                  <div>
-                    <div className="font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F]">
-                      COMBO PACK BUILDER
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-[#5C6B67]">
-                      Enable to list multiple teas/packets included inside this combo pack.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={isCombo}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIsCombo(checked);
-                      if (checked && comboItems.length === 0) {
-                        setComboItems([{ name: "Kuwoli Classic", weight: "250G", qty: "1" }]);
-                      }
-                    }}
-                    className="h-4 w-4 accent-[#13342F]"
-                  />
-                </label>
-
-                {isCombo && (
-                  <div className="mt-3 space-y-2 rounded border border-[#E6E0D4] bg-[#FAF6EE] p-3">
-                    {comboItems.map((ci, idx) => (
-                      <div key={idx} className="grid grid-cols-12 items-center gap-2">
-                        <input
-                          type="text"
-                          placeholder="Tea / Blend Name"
-                          value={ci.name}
-                          onChange={(e) =>
-                            setComboItems((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
-                            )
-                          }
-                          className="col-span-6 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Weight (250G)"
-                          value={ci.weight}
-                          onChange={(e) =>
-                            setComboItems((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, weight: e.target.value } : row))
-                            )
-                          }
-                          className="col-span-3 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          type="number"
-                          min="1"
-                          placeholder="Qty"
-                          value={ci.qty}
-                          onChange={(e) =>
-                            setComboItems((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, qty: e.target.value } : row))
-                            )
-                          }
-                          className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setComboItems((prev) => prev.filter((_, i) => i !== idx))}
-                          className="col-span-1 flex justify-center text-[#994828] hover:opacity-75"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                <div className="mt-5 border-t border-[#E6E0D4] pt-4">
+                  <label className="flex cursor-pointer items-center justify-between gap-3">
+                    <div>
+                      <div className="font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F]">
+                        COMBO PACK BUILDER
                       </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setComboItems((prev) => [...prev, { name: "", weight: "250G", qty: "1" }])
-                      }
-                      className="inline-flex items-center gap-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:underline"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>ADD ANOTHER ITEM TO COMBO</span>
-                    </button>
-                  </div>
-                )}
-              </div>
+                      <p className="mt-0.5 text-[11px] text-[#5C6B67]">
+                        Enable to list multiple teas/packets included inside this combo pack.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={isCombo}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setIsCombo(checked);
+                        if (checked && comboItems.length === 0) {
+                          setComboItems([{ name: "Kuwoli Classic", weight: "250G", qty: "1" }]);
+                        }
+                      }}
+                      className="h-4 w-4 accent-[#13342F]"
+                    />
+                  </label>
+
+                  {isCombo && (
+                    <div className="mt-3 space-y-2 rounded border border-[#E6E0D4] bg-[#FAF6EE] p-3">
+                      {comboItems.map((ci, idx) => (
+                        <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="Tea / Blend Name"
+                            value={ci.name}
+                            onChange={(e) =>
+                              setComboItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+                              )
+                            }
+                            className="col-span-6 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Weight (250G)"
+                            value={ci.weight}
+                            onChange={(e) =>
+                              setComboItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, weight: e.target.value } : row))
+                              )
+                            }
+                            className="col-span-3 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Qty"
+                            value={ci.qty}
+                            onChange={(e) =>
+                              setComboItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, qty: e.target.value } : row))
+                              )
+                            }
+                            className="col-span-2 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setComboItems((prev) => prev.filter((_, i) => i !== idx))}
+                            className="col-span-1 flex justify-center text-[#994828] hover:opacity-75"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setComboItems((prev) => [...prev, { name: "", weight: "250G", qty: "1" }])
+                        }
+                        className="inline-flex items-center gap-1 font-mono-label text-[10px] font-semibold text-[#13342F] hover:underline"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>ADD ANOTHER ITEM TO COMBO</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
@@ -965,9 +962,8 @@ function AddProductForm() {
                   {images.map((url, idx) => (
                     <div
                       key={`${url}-${idx}`}
-                      className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1.5 ${
-                        idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
-                      }`}
+                      className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1.5 ${idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
+                        }`}
                     >
                       <img src={url} alt={`Gallery ${idx + 1}`} className="h-24 w-full rounded object-cover" />
                       <div className="mt-1.5 flex items-center justify-between gap-1">
@@ -1002,11 +998,10 @@ function AddProductForm() {
                                   key={`${opt.label}-${optIdx}`}
                                   type="button"
                                   onClick={() => toggleImageForWeight(optIdx, url)}
-                                  className={`rounded px-1.5 py-0.5 font-mono-label text-[8px] font-semibold transition-colors ${
-                                    active
-                                      ? "bg-[#13342F] text-white"
-                                      : "border border-[#D8D2C5] bg-white text-[#5C6B67] hover:border-[#13342F]"
-                                  }`}
+                                  className={`rounded px-1.5 py-0.5 font-mono-label text-[8px] font-semibold transition-colors ${active
+                                    ? "bg-[#13342F] text-white"
+                                    : "border border-[#D8D2C5] bg-white text-[#5C6B67] hover:border-[#13342F]"
+                                    }`}
                                 >
                                   {active ? "✓ " : ""}
                                   {opt.label || `Size ${optIdx + 1}`}
@@ -1031,11 +1026,10 @@ function AddProductForm() {
                       key={url}
                       type="button"
                       onClick={() => addGalleryImage(url)}
-                      className={`overflow-hidden rounded border-2 ${
-                        images.includes(url)
-                          ? "border-[#13342F]"
-                          : "border-transparent opacity-70 hover:opacity-100"
-                      }`}
+                      className={`overflow-hidden rounded border-2 ${images.includes(url)
+                        ? "border-[#13342F]"
+                        : "border-transparent opacity-70 hover:opacity-100"
+                        }`}
                     >
                       <img
                         src={url}

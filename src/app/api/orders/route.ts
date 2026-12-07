@@ -313,6 +313,7 @@ export async function POST(req: NextRequest) {
 
   const cartToken = req.cookies.get(CART_COOKIE)?.value;
   if (cartToken) {
+    (globalThis as unknown as { __kuwoliCartCache?: Map<string, unknown> }).__kuwoliCartCache?.delete(cartToken);
     await pool.query("DELETE FROM cart_items WHERE cart_token = $1", [cartToken]);
   }
 

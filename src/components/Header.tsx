@@ -33,10 +33,7 @@ export function Header() {
   }, [pathname]);
 
   useEffect(() => {
-    const shouldRefreshAuth =
-      !cachedAuthState.fetched ||
-      pathname === "/account" ||
-      pathname.startsWith("/admin");
+    const shouldRefreshAuth = !cachedAuthState.fetched || pathname === "/account";
     if (shouldRefreshAuth) {
       fetch("/api/auth/me?lite=1")
         .then((r) => r.json())

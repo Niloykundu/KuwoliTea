@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const hash = bcrypt.hashSync(String(password), 10);
+  const hash = await bcrypt.hash(String(password), 10);
   const nextRole = role === "admin" ? "admin" : "customer";
   let firebaseUid: string | null = null;
 

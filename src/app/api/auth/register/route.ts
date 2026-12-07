@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   );
 
   const user = inserted.rows[0];
-  const token = await createSession(user.id);
+  const token = await createSession(user.id, user);
 
   const res = NextResponse.json({ user }, { status: 201 });
   res.cookies.set(SESSION_COOKIE, token, getSessionCookieOptions(req));

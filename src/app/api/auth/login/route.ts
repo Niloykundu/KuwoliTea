@@ -32,18 +32,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
   }
 
-  const token = await createSession(user.id);
-  const res = NextResponse.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      address: user.address,
-      role: user.role,
-      verified: Boolean(user.verified),
-    },
-  });
+  const sessionUser = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    address: user.address,
+    role: user.role,
+    verified: Boolean(user.verified),
+  };
+
+  const token = await createSession(user.id, sessionUser);
+  const res = NextResponse.json({ user: sessionUser });
 
   res.cookies.set(SESSION_COOKIE, token, getSessionCookieOptions(req));
 

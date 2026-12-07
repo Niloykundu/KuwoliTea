@@ -3,7 +3,28 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { CART_COOKIE } from "@/lib/auth";
 
-async function fetchCartItems(cartToken: string) {
+declare global {
+  var __kuwoliCartCache: Map<string, { items: unknown[]; cachedUntilMs: number }> | undefined;
+}
+
+const CART_CACHE_TTL_MS = 30 * 1000;
+
+function getCartCache() {
+  if (!globalThis.__kuwoliCartCache) {
+    globalThis.__kuwoliCartCache = new Map();
+  }
+  return globalThis.__kuwoliCartCache;
+}
+
+async function fetchCartItems(cartToken: string, bypassCache = false) {
+  const cache = getCartCache();
+  const now = Date.now();
+  if (!bypassCache) {
+    const cached = cache.get(cartToken);
+    if (cached && cached.cachedUntilMs > now) {
+      return cached.items;
+    }
+  }
   const pool = await ensureDb();
   const res = await pool.query(
     `SELECT c.product_id, c.quantity, c.selected_weight,
@@ -16,6 +37,7 @@ async function fetchCartItems(cartToken: string) {
      ORDER BY c.created_at ASC, c.id ASC`,
     [cartToken]
   );
+  cache.set(cartToken, { items: res.rows, cachedUntilMs: now + CART_CACHE_TTL_MS });
   return res.rows;
 }
 
@@ -23,6 +45,7 @@ export async function GET(req: NextRequest) {
   const existingToken = req.cookies.get(CART_COOKIE)?.value;
   if (!existingToken) {
     const newToken = crypto.randomBytes(24).toString("hex");
+    getCartCache().set(newToken, { items: [], cachedUntilMs: Date.now() + CART_CACHE_TTL_MS });
     const res = NextResponse.json({ items: [] });
     res.cookies.set(CART_COOKIE, newToken, {
       httpOnly: true,
@@ -66,7 +89,7 @@ export async function POST(req: NextRequest) {
     [token, Number(product_id), weightKey, resolvedPrice, qty]
   );
 
-  const items = await fetchCartItems(token);
+  const items = await fetchCartItems(token, true);
   const res = NextResponse.json({ items });
   if (isNew) {
     res.cookies.set(CART_COOKIE, token, {
@@ -114,7 +137,7 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  const items = await fetchCartItems(token);
+  const items = await fetchCartItems(token, true);
   return NextResponse.json({ items });
 }
 
@@ -141,6 +164,6 @@ export async function DELETE(req: NextRequest) {
     await pool.query("DELETE FROM cart_items WHERE cart_token = $1", [token]);
   }
 
-  const items = await fetchCartItems(token);
+  const items = await fetchCartItems(token, true);
   return NextResponse.json({ items });
 }

@@ -64,14 +64,22 @@ export function invalidateSessionCache(tokenOrUserId?: string | number) {
   }
 }
 
-export async function createSession(userId: number): Promise<string> {
+export async function createSession(userId: number, user?: SessionUser): Promise<string> {
   const pool = await ensureDb();
   const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 14).toISOString();
+  const expiresAtMs = Date.now() + 1000 * 60 * 60 * 24 * 14;
+  const expiresAt = new Date(expiresAtMs).toISOString();
   await pool.query(
     "INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, $3)",
     [token, userId, expiresAt]
   );
+  if (user) {
+    getSessionCache().set(token, {
+      user,
+      expiresAtMs,
+      cachedUntilMs: Date.now() + SESSION_CACHE_TTL_MS,
+    });
+  }
   return token;
 }
 
