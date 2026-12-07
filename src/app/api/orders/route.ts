@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { CART_COOKIE, getSessionUser } from "@/lib/auth";
 import { invalidateDataCache, getSiteContent } from "@/lib/data-cache";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
@@ -41,17 +42,42 @@ export async function GET(req: NextRequest) {
     params
   );
 
-  const enriched = await Promise.all(
-    ordersRes.rows.map(async (o) => {
-      const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = $1", [o.id]);
-      return { ...o, items: itemsRes.rows };
-    })
+  const orders = ordersRes.rows;
+  if (orders.length === 0) {
+    return NextResponse.json({ orders: [] });
+  }
+
+  const orderIds = orders.map((o) => Number(o.id));
+  const itemsRes = await pool.query(
+    "SELECT * FROM order_items WHERE order_id = ANY($1::int[])",
+    [orderIds]
   );
+  const itemsByOrder = new Map<number, typeof itemsRes.rows>();
+  for (const item of itemsRes.rows) {
+    const oid = Number(item.order_id);
+    const list = itemsByOrder.get(oid) || [];
+    list.push(item);
+    itemsByOrder.set(oid, list);
+  }
+
+  const enriched = orders.map((o) => ({
+    ...o,
+    items: itemsByOrder.get(Number(o.id)) || [],
+  }));
 
   return NextResponse.json({ orders: enriched });
 }
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(`orders:${ip}`, 10, 10 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many order requests. Please wait ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+
   const user = await getSessionUser();
   const body = await req.json();
   const {
@@ -129,7 +155,7 @@ export async function POST(req: NextRequest) {
   }> = [];
 
   for (const reqItem of items) {
-    const qty = Math.max(1, Number(reqItem.quantity) || 1);
+    const qty = Math.min(100, Math.max(1, Math.floor(Number(reqItem.quantity) || 1)));
     const prodRes = await pool.query("SELECT * FROM products WHERE id = $1", [
       Number(reqItem.product_id),
     ]);
@@ -278,10 +304,10 @@ export async function POST(req: NextRequest) {
         item.image_url,
       ]
     );
-    await pool.query("UPDATE products SET stock = stock - $1 WHERE id = $2", [
-      item.quantity,
-      item.product_id,
-    ]);
+    await pool.query(
+      "UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2",
+      [item.quantity, item.product_id]
+    );
   }
   invalidateDataCache("products");
 

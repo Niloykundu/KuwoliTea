@@ -9,22 +9,32 @@ export async function GET() {
   }
 
   const pool = await ensureDb();
-  const prodRes = await pool.query(
-    "SELECT * FROM products ORDER BY featured_order ASC, id ASC"
-  );
+  const [prodRes, ordersRes] = await Promise.all([
+    pool.query("SELECT * FROM products ORDER BY featured_order ASC, id ASC"),
+    pool.query("SELECT * FROM orders ORDER BY created_at DESC, id DESC"),
+  ]);
   const products = prodRes.rows;
-
-  const ordersRes = await pool.query(
-    "SELECT * FROM orders ORDER BY created_at DESC, id DESC"
-  );
   const orders = ordersRes.rows;
 
-  const enrichedOrders = await Promise.all(
-    orders.map(async (o) => {
-      const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = $1", [o.id]);
-      return { ...o, items: itemsRes.rows };
-    })
-  );
+  let enrichedOrders = orders.map((o) => ({ ...o, items: [] as unknown[] }));
+  if (orders.length > 0) {
+    const orderIds = orders.map((o) => Number(o.id));
+    const itemsRes = await pool.query(
+      "SELECT * FROM order_items WHERE order_id = ANY($1::int[])",
+      [orderIds]
+    );
+    const itemsByOrder = new Map<number, typeof itemsRes.rows>();
+    for (const item of itemsRes.rows) {
+      const oid = Number(item.order_id);
+      const list = itemsByOrder.get(oid) || [];
+      list.push(item);
+      itemsByOrder.set(oid, list);
+    }
+    enrichedOrders = orders.map((o) => ({
+      ...o,
+      items: itemsByOrder.get(Number(o.id)) || [],
+    }));
+  }
 
   const totalRevenue = orders.reduce((acc, o) => acc + Number(o.total || 0), 0);
   const pendingCount = orders.filter((o) => o.status === "PENDING").length;

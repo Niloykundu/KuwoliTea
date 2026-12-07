@@ -97,6 +97,11 @@ export async function PATCH(
       ? Math.min(90, Math.max(0, Math.round(Number(body.discount_percent) || 0)))
       : Number(existing.discount_percent || 0);
 
+  const nextIsSeasonal =
+    body.is_seasonal !== undefined
+      ? Boolean(body.is_seasonal)
+      : Boolean(existing.is_seasonal);
+
   const updated = await pool.query(
     `UPDATE products
      SET name = $1,
@@ -121,8 +126,9 @@ export async function PATCH(
          is_combo = $20,
          combo_items = $21::jsonb,
          discount_percent = $22,
-         status = $23
-     WHERE id = $24
+         is_seasonal = $23,
+         status = $24
+     WHERE id = $25
      RETURNING *`,
     [
       body.name ?? existing.name,
@@ -149,6 +155,7 @@ export async function PATCH(
       nextIsCombo,
       JSON.stringify(nextComboItems),
       nextDiscountPercent,
+      nextIsSeasonal,
       body.status ?? existing.status,
       Number(id),
     ]

@@ -25,6 +25,7 @@ interface Product {
   category: string;
   price: number;
   discount_percent?: number;
+  is_seasonal?: boolean;
   lot_code: string;
   tasting_notes: string;
   image_url: string;
@@ -123,6 +124,15 @@ export default function AdminCatalogPage() {
     } finally {
       setAdjustingId(null);
     }
+  };
+
+  const handleToggleSeasonal = async (p: Product) => {
+    const res = await fetch(`/api/products/${p.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_seasonal: !p.is_seasonal }),
+    });
+    if (res.ok) await loadProducts();
   };
 
   const filtered = products.filter((p) => {
@@ -356,6 +366,15 @@ export default function AdminCatalogPage() {
                 <p className="mt-2 line-clamp-2 text-xs text-[#4C5C58]">
                   {p.category} · {p.tasting_notes}
                 </p>
+                <label className="mt-3 flex cursor-pointer items-center gap-2 rounded border border-[#E6E0D4] bg-[#FAF6EE] px-2.5 py-1.5 text-[11px] font-medium text-[#13342F]">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(p.is_seasonal)}
+                    onChange={() => handleToggleSeasonal(p)}
+                    className="h-3.5 w-3.5 accent-[#13342F]"
+                  />
+                  <span>Show in &ldquo;Check New Blends&rdquo;</span>
+                </label>
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-[#E6E0D4] pt-3">

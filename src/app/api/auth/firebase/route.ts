@@ -2,9 +2,19 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
-import { createSession, SESSION_COOKIE } from "@/lib/auth";
+import { createSession, getSessionCookieOptions, SESSION_COOKIE } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(`firebase:${ip}`, 15, 15 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many authentication attempts. Try again in ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+
   const { idToken, name: overrideName, phone: overridePhone, address: overrideAddress } =
     await req.json();
 
@@ -80,7 +90,7 @@ export async function POST(req: NextRequest) {
         [firebaseUid, phone, userId]
       );
     } else {
-      const randomPassHash = bcrypt.hashSync(
+      const randomPassHash = await bcrypt.hash(
         crypto.randomBytes(24).toString("hex"),
         10
       );
@@ -95,12 +105,7 @@ export async function POST(req: NextRequest) {
 
     const sessionToken = await createSession(userId);
     const res = NextResponse.json({ ok: true });
-    res.cookies.set(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 14,
-    });
+    res.cookies.set(SESSION_COOKIE, sessionToken, getSessionCookieOptions(req));
 
     return res;
   } catch {

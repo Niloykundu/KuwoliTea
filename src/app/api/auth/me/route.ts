@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, invalidateSessionCache } from "@/lib/auth";
 import { ensureDb } from "@/lib/db";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ user: null, orders: [] });
+  }
+
+  const lite = req.nextUrl.searchParams.get("lite") === "1";
+  if (lite) {
+    return NextResponse.json({ user });
   }
 
   const pool = await ensureDb();
@@ -14,12 +19,28 @@ export async function GET() {
     [user.id]
   );
 
-  const enriched = await Promise.all(
-    ordersRes.rows.map(async (o) => {
-      const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = $1", [o.id]);
-      return { ...o, items: itemsRes.rows };
-    })
+  const orders = ordersRes.rows;
+  if (orders.length === 0) {
+    return NextResponse.json({ user, orders: [] });
+  }
+
+  const orderIds = orders.map((o) => Number(o.id));
+  const itemsRes = await pool.query(
+    "SELECT * FROM order_items WHERE order_id = ANY($1::int[])",
+    [orderIds]
   );
+  const itemsByOrder = new Map<number, typeof itemsRes.rows>();
+  for (const item of itemsRes.rows) {
+    const oid = Number(item.order_id);
+    const list = itemsByOrder.get(oid) || [];
+    list.push(item);
+    itemsByOrder.set(oid, list);
+  }
+
+  const enriched = orders.map((o) => ({
+    ...o,
+    items: itemsByOrder.get(Number(o.id)) || [],
+  }));
 
   return NextResponse.json({ user, orders: enriched });
 }
@@ -39,6 +60,7 @@ export async function PATCH(req: NextRequest) {
     user.id,
   ]);
 
+  invalidateSessionCache(user.id);
   const updated = await getSessionUser();
   return NextResponse.json({ user: updated });
 }

@@ -69,6 +69,7 @@ export default function EditBlendPage() {
     }>
   >([]);
   const [isCombo, setIsCombo] = useState(false);
+  const [isSeasonal, setIsSeasonal] = useState(false);
   const [comboItems, setComboItems] = useState<
     Array<{ name: string; weight: string; qty: string }>
   >([]);
@@ -129,6 +130,7 @@ export default function EditBlendPage() {
           : [];
         setQuantityOptions(loadedOpts);
         setIsCombo(Boolean(p.is_combo));
+        setIsSeasonal(Boolean(p.is_seasonal));
         setComboItems(
           Array.isArray(p.combo_items)
             ? p.combo_items.map(
@@ -273,6 +275,7 @@ export default function EditBlendPage() {
           quantity_options: cleanedOptions,
           is_combo: isCombo,
           combo_items: cleanedComboItems,
+          is_seasonal: isSeasonal,
           status,
         }),
       });
@@ -979,6 +982,17 @@ export default function EditBlendPage() {
                         </span>
                       </label>
                     </div>
+                    <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3">
+                      <input
+                        type="checkbox"
+                        checked={isSeasonal}
+                        onChange={(e) => setIsSeasonal(e.target.checked)}
+                        className="accent-[#13342F]"
+                      />
+                      <span className="font-mono-label text-[11px] font-semibold">
+                        SHOW IN SEASONAL RELEASES (&ldquo;CHECK NEW BLENDS&rdquo;)
+                      </span>
+                    </label>
                   </div>
                 </div>
               )}

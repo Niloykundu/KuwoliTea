@@ -32,6 +32,7 @@ interface Product {
   weight: string;
   price: number;
   discount_percent?: number;
+  is_seasonal?: boolean;
   tasting_notes: string;
   brew_profile: string;
   image_url: string;
@@ -79,6 +80,7 @@ export function HomeClient({
   const [slideIdx, setSlideIdx] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [addedId, setAddedId] = useState<number | null>(null);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -109,63 +111,80 @@ export function HomeClient({
 
   const classicProduct = products[0];
   const goldProduct = products[1];
-  const seasonalProducts = products.slice(2, 4);
+  const seasonalProducts = products.filter((p) => Boolean(p.is_seasonal));
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6EE]">
       <Header />
 
       {/* HERO CAROUSEL */}
-      <section className="relative bg-[#13342F] text-[#FAF6EE]">
-        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
+      <section
+        className="relative bg-[#13342F] text-[#FAF6EE]"
+        onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+        onTouchEnd={(e) => {
+          if (touchStartX === null || slides.length <= 1) return;
+          const endX = e.changedTouches[0]?.clientX ?? touchStartX;
+          const diff = touchStartX - endX;
+          if (Math.abs(diff) > 40) {
+            if (diff > 0) setSlideIdx((prev) => (prev + 1) % slides.length);
+            else setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length);
+          }
+          setTouchStartX(null);
+        }}
+      >
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-12 lg:py-16">
           <div className="overflow-hidden">
             <div
               className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{ transform: `translateX(-${slideIdx * 100}%)` }}
             >
-              {slides.map((slide) => {
+              {slides.map((slide, idx) => {
                 return (
                   <div
-                    key={slide.sku}
-                    className="grid w-full shrink-0 items-center gap-10 lg:grid-cols-12"
+                    key={`${slide.sku}-${idx}`}
+                    className="grid w-full shrink-0 items-center gap-6 sm:gap-10 lg:grid-cols-12"
                   >
-                    <div className="lg:col-span-6">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="rounded-full bg-[#D8EAE9] px-3 py-1 font-mono-label text-[10px] font-semibold tracking-[0.12em] text-[#13342F]">
+                    <div className="order-2 lg:order-1 lg:col-span-6">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <span className="rounded-full bg-[#D8EAE9] px-2.5 py-0.5 font-mono-label text-[9px] font-semibold tracking-[0.12em] text-[#13342F] sm:px-3 sm:py-1 sm:text-[10px]">
                           {slide.slide_tag}
                         </span>
-                        <span className="font-mono-label text-[10px] tracking-[0.14em] text-[#FAF6EE]/70">
+                        <span className="font-mono-label text-[9px] tracking-[0.14em] text-[#FAF6EE]/70 sm:text-[10px]">
                           {slide.origin_tag}
                         </span>
                       </div>
 
-                      <h1 className="mt-5 font-serif-display text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl">
+                      <h1 className="mt-3 font-serif-display text-3xl font-semibold tracking-tight sm:mt-5 sm:text-5xl lg:text-6xl">
                         {slide.title}
                       </h1>
 
-                      <p className="mt-4 max-w-lg text-base leading-relaxed text-[#FAF6EE]/80">
+                      <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-[#FAF6EE]/80 sm:mt-4 sm:text-base">
                         {slide.description}
                       </p>
 
-                      <div className="mt-8 flex flex-wrap items-center gap-3.5">
+                      <div className="mt-5 flex flex-wrap items-center gap-3 sm:mt-8">
                         <Link
                           href="/packet-teas"
-                          className="inline-flex items-center rounded bg-[#DDA23F] px-5 py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#13342F] transition-all hover:bg-[#e8b154] hover:-translate-y-0.5 active:scale-95"
+                          className="inline-flex items-center rounded bg-[#DDA23F] px-5 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#13342F] transition-all hover:bg-[#e8b154] hover:-translate-y-0.5 active:scale-95 sm:py-3"
                         >
                           EXPLORE BLENDS
                         </Link>
+                        <span className="inline-flex items-center gap-1.5 rounded border border-[#2B534D] bg-[#163C36] px-3 py-2 font-mono-label text-[10px] text-[#FAF6EE]/85 sm:hidden">
+                          <Sparkles className="h-3 w-3 text-[#DDA23F]" />
+                          <span>{slide.batch_label}</span>
+                        </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-12 gap-4 lg:col-span-6">
-                      <div className="col-span-8 overflow-hidden rounded-lg bg-[#D8EAE9] shadow-lg group">
+                    <div className="order-1 grid grid-cols-12 gap-4 lg:order-2 lg:col-span-6">
+                      <div className="col-span-12 overflow-hidden rounded-xl bg-[#D8EAE9] shadow-lg group sm:col-span-8">
                         <img
                           src={slide.image_url}
                           alt={slide.title}
-                          className="h-72 w-full object-cover transition-transform duration-500 group-hover:scale-105 sm:h-80"
+                          className="h-60 w-full object-cover transition-transform duration-500 group-hover:scale-105 sm:h-80"
                         />
                       </div>
-                      <div className="col-span-4 flex flex-col justify-between gap-4">
+                      <div className="hidden flex-col justify-between gap-4 sm:col-span-4 sm:flex">
                         <div className="h-44 overflow-hidden rounded-lg border border-[#2B534D] bg-[#163C36]">
                           <img
                             src="/api/uploads/packets/assam-estate-mist.jpg"
@@ -208,43 +227,67 @@ export function HomeClient({
             <ChevronRight className="h-4 w-4" />
           </button>
 
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#234B45] pt-5">
-            <div className="flex flex-wrap items-center gap-8">
+          <div className="mt-6 flex items-center justify-between gap-4 border-t border-[#234B45] pt-4 sm:mt-10 sm:pt-5">
+            <div className="flex items-center gap-5 overflow-x-auto sm:gap-8">
               {slides.map((s, idx) => (
                 <button
-                  key={s.sku}
+                  key={`${s.sku}-tab-${idx}`}
                   onClick={() => setSlideIdx(idx)}
-                  className={`text-left transition-colors ${
+                  className={`shrink-0 text-left transition-colors ${
                     idx === slideIdx
                       ? "border-b-2 border-[#DDA23F] pb-1 text-[#FAF6EE]"
                       : "text-[#FAF6EE]/50 hover:text-[#FAF6EE]/80"
                   }`}
                 >
-                  <div className="font-mono-label text-[10px]">
+                  <div className="font-mono-label text-[9px] sm:text-[10px]">
                     0{idx + 1}
                   </div>
-                  <div className="text-xs font-medium">{s.tab_label}</div>
+                  <div className="text-[11px] font-medium sm:text-xs">{s.tab_label}</div>
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.sku}
-                  aria-label={`Slide ${idx + 1}`}
-                  onClick={() => setSlideIdx(idx)}
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx === slideIdx ? "w-6 bg-[#DDA23F]" : "w-1.5 bg-[#34615A]"
-                  }`}
-                />
-              ))}
+            <div className="flex shrink-0 items-center gap-2">
+              {slides.length > 1 && (
+                <div className="flex items-center gap-1.5 xl:hidden">
+                  <button
+                    type="button"
+                    aria-label="Previous slide"
+                    onClick={() =>
+                      setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length)
+                    }
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-[#34615A] bg-[#163C36] text-[#FAF6EE]"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next slide"
+                    onClick={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-[#34615A] bg-[#163C36] text-[#FAF6EE]"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              <div className="hidden items-center gap-2 sm:flex">
+                {slides.map((s, idx) => (
+                  <button
+                    key={`${s.sku}-dot-${idx}`}
+                    aria-label={`Slide ${idx + 1}`}
+                    onClick={() => setSlideIdx(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === slideIdx ? "w-6 bg-[#DDA23F]" : "w-1.5 bg-[#34615A]"
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* CRAFTED IN UPPER ASSAM */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
+      <section className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
         <Reveal>
           <div className="flex flex-col justify-between gap-4 border-b border-[#D8D2C5] pb-6 md:flex-row md:items-end">
             <div>
@@ -255,9 +298,17 @@ export function HomeClient({
                 {story.packets_title}
               </h2>
             </div>
-            <p className="max-w-sm text-xs leading-relaxed text-[#4C5C58]">
-              {story.packets_subtitle}
-            </p>
+            <div className="flex flex-col items-start gap-3 md:items-end md:text-right">
+              <p className="max-w-sm text-xs leading-relaxed text-[#4C5C58]">
+                {story.packets_subtitle}
+              </p>
+              <Link
+                href="/packet-teas"
+                className="inline-flex items-center rounded border border-[#13342F] bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#FAF6EE] transition-colors hover:bg-[#1B463F]"
+              >
+                VIEW ALL →
+              </Link>
+            </div>
           </div>
         </Reveal>
 
@@ -303,7 +354,7 @@ export function HomeClient({
               </Reveal>
 
               <Reveal direction="right" delay={200} className="flex flex-col items-start md:col-span-4 md:items-end md:text-right">
-                <div className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#D8D2C5] bg-white text-center">
+                <div className="hidden h-16 w-16 flex-col items-center justify-center rounded-full border border-[#D8D2C5] bg-white text-center md:flex">
                   <Leaf className="h-3.5 w-3.5 text-[#13342F]" />
                   <span className="font-mono-label mt-0.5 text-[7px] leading-tight text-[#13342F]">
                     JAGRITEE
@@ -317,25 +368,17 @@ export function HomeClient({
                 <div className="mt-1 text-sm font-medium text-[#13342F]">
                   {classicProduct.brew_profile}
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/packet-teas/${classicProduct.slug}`}
-                    className="inline-flex items-center rounded border border-[#13342F] px-4 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#13342F] transition-colors hover:bg-[#13342F] hover:text-[#FAF6EE]"
-                  >
-                    CUSTOMIZE
-                  </Link>
-                  <button
-                    onClick={() => handleAdd(classicProduct)}
-                    className="inline-flex items-center gap-2 rounded bg-[#13342F] px-5 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] transition-all hover:bg-[#1B463F] active:scale-95"
-                  >
-                    <ShoppingBag className="h-3.5 w-3.5" />
-                    <span>
-                      {addedId === classicProduct.id
-                        ? "ADDED ✓"
-                        : `SHOP NOW · ${formatINR(applyDiscount(classicProduct.price, classicProduct.discount_percent))}`}
-                    </span>
-                  </button>
-                </div>
+                <button
+                  onClick={() => handleAdd(classicProduct)}
+                  className="mt-4 inline-flex items-center gap-2 rounded bg-[#13342F] px-5 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] transition-all hover:bg-[#1B463F] active:scale-95"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  <span>
+                    {addedId === classicProduct.id
+                      ? "ADDED ✓"
+                      : `SHOP NOW · ${formatINR(applyDiscount(classicProduct.price, classicProduct.discount_percent))}`}
+                  </span>
+                </button>
               </Reveal>
             </div>
           )}
@@ -376,7 +419,7 @@ export function HomeClient({
               </Reveal>
 
               <Reveal direction="right" delay={200} className="flex flex-col items-start md:col-span-4 md:items-end md:text-right">
-                <div className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#D8D2C5] bg-white text-center">
+                <div className="hidden h-16 w-16 flex-col items-center justify-center rounded-full border border-[#D8D2C5] bg-white text-center md:flex">
                   <Sun className="h-3.5 w-3.5 text-[#DDA23F]" />
                   <span className="font-mono-label mt-0.5 text-[7px] leading-tight text-[#13342F]">
                     GOLDEN
@@ -390,25 +433,17 @@ export function HomeClient({
                 <div className="mt-1 text-sm font-medium text-[#13342F]">
                   {goldProduct.brew_profile}
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/packet-teas/${goldProduct.slug}`}
-                    className="inline-flex items-center rounded border border-[#994828] px-4 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#994828] transition-colors hover:bg-[#994828] hover:text-[#FAF6EE]"
-                  >
-                    CUSTOMIZE
-                  </Link>
-                  <button
-                    onClick={() => handleAdd(goldProduct)}
-                    className="inline-flex items-center gap-2 rounded bg-[#994828] px-5 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] transition-all hover:bg-[#b25531] active:scale-95"
-                  >
-                    <ShoppingBag className="h-3.5 w-3.5" />
-                    <span>
-                      {addedId === goldProduct.id
-                        ? "ADDED ✓"
-                        : `SHOP NOW · ${formatINR(goldProduct.price)}`}
-                    </span>
-                  </button>
-                </div>
+                <button
+                  onClick={() => handleAdd(goldProduct)}
+                  className="mt-4 inline-flex items-center gap-2 rounded bg-[#994828] px-5 py-2.5 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] transition-all hover:bg-[#b25531] active:scale-95"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  <span>
+                    {addedId === goldProduct.id
+                      ? "ADDED ✓"
+                      : `SHOP NOW · ${formatINR(applyDiscount(goldProduct.price, goldProduct.discount_percent))}`}
+                  </span>
+                </button>
               </Reveal>
             </div>
           )}
@@ -504,8 +539,16 @@ export function HomeClient({
                   {story.seasonal_title}
                 </h2>
               </div>
-              <div className="font-mono-label text-[11px] tracking-[0.14em] text-[#13342F]/80">
-                {story.seasonal_tag}
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="font-mono-label text-[11px] tracking-[0.14em] text-[#13342F]/80">
+                  {story.seasonal_tag}
+                </div>
+                <Link
+                  href="/packet-teas"
+                  className="inline-flex items-center rounded border border-[#13342F] bg-[#13342F] px-4 py-2 font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#FAF6EE] transition-colors hover:bg-[#1B463F]"
+                >
+                  VIEW ALL →
+                </Link>
               </div>
             </div>
           </Reveal>

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { ensureDb } from "@/lib/db";
-import { createSession, SESSION_COOKIE } from "@/lib/auth";
+import { createSession, getSessionCookieOptions, SESSION_COOKIE } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   const { email, password } = await req.json();
@@ -9,14 +10,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
   }
 
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(`login:${ip}:${normalizedEmail}`, 10, 15 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many login attempts. Try again in ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+
   const pool = await ensureDb();
   const resUser = await pool.query(
     "SELECT * FROM users WHERE LOWER(email) = LOWER($1)",
-    [String(email).trim()]
+    [normalizedEmail]
   );
   const user = resUser.rows[0];
 
-  if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
+  const validPassword = user ? await bcrypt.compare(String(password), user.password_hash) : false;
+  if (!user || !validPassword) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
   }
 
@@ -33,12 +45,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  res.cookies.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 14,
-  });
+  res.cookies.set(SESSION_COOKIE, token, getSessionCookieOptions(req));
 
   return res;
 }

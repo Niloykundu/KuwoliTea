@@ -5,9 +5,11 @@ import Link from "next/link";
 import { Leaf } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
 
+let cachedAdminAuthorized = false;
+
 export function AdminGuard({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<"loading" | "authorized" | "unauthorized">(
-    "loading"
+    cachedAdminAuthorized ? "authorized" : "loading"
   );
   const [email, setEmail] = useState("admin@kuwolitea.com");
   const [password, setPassword] = useState("");
@@ -15,20 +17,25 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
 
   const checkAuth = async () => {
     try {
-      const res = await fetch("/api/auth/me");
+      const res = await fetch("/api/auth/me?lite=1");
       const data = await res.json();
       if (data?.user?.role === "admin") {
+        cachedAdminAuthorized = true;
         setStatus("authorized");
       } else {
+        cachedAdminAuthorized = false;
         setStatus("unauthorized");
       }
     } catch {
+      cachedAdminAuthorized = false;
       setStatus("unauthorized");
     }
   };
 
   useEffect(() => {
-    checkAuth();
+    if (!cachedAdminAuthorized) {
+      checkAuth();
+    }
   }, []);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
@@ -48,6 +55,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
       setError("This account does not have Estate Admin privileges.");
       return;
     }
+    cachedAdminAuthorized = true;
     setStatus("authorized");
   };
 

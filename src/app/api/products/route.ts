@@ -95,6 +95,7 @@ export async function POST(req: NextRequest) {
     is_combo,
     combo_items,
     discount_percent,
+    is_seasonal,
     status,
     lot_code,
     badge,
@@ -146,8 +147,8 @@ export async function POST(req: NextRequest) {
       `INSERT INTO products (
         slug, sku, name, subtitle, category, badge, origin, weight, price,
         stock, low_stock_threshold, lot_code, tasting_notes, description, water_temp, steep_time,
-        brew_profile, image_url, images, quantity_options, is_combo, combo_items, discount_percent, status, featured_order
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21,$22::jsonb,$23,$24,50)
+        brew_profile, image_url, images, quantity_options, is_combo, combo_items, discount_percent, is_seasonal, status, featured_order
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21,$22::jsonb,$23,$24,$25,50)
       RETURNING *`,
       [
         `${slug}-${Date.now().toString().slice(-4)}`,
@@ -173,6 +174,7 @@ export async function POST(req: NextRequest) {
         Boolean(is_combo),
         JSON.stringify(normalizedComboItems),
         Math.min(90, Math.max(0, Math.round(Number(discount_percent) || 0))),
+        Boolean(is_seasonal),
         status === "DRAFT" ? "DRAFT" : "PUBLISHED",
       ]
     );

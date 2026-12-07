@@ -38,7 +38,7 @@ export function Header() {
       pathname === "/account" ||
       pathname.startsWith("/admin");
     if (shouldRefreshAuth) {
-      fetch("/api/auth/me")
+      fetch("/api/auth/me?lite=1")
         .then((r) => r.json())
         .then((data) => {
           const nextUser = data?.user || null;

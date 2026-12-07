@@ -45,6 +45,23 @@ export async function ensureDb(): Promise<Pool> {
 }
 
 async function initSchemaAndSeed(pool: Pool) {
+  // Fast-path: if latest schema columns and seeded users already exist, skip 20+ DDL/seed queries
+  try {
+    const check = await pool.query(`
+      SELECT
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'is_seasonal') AS has_prod_col,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'promo_codes' AND column_name = 'target_category') AS has_promo_col,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'gst_amount') AS has_order_col,
+        EXISTS (SELECT 1 FROM users LIMIT 1) AS has_users
+    `);
+    const row = check.rows[0];
+    if (row?.has_prod_col && row?.has_promo_col && row?.has_order_col && row?.has_users) {
+      return;
+    }
+  } catch {
+    // Fall through to full schema initialization
+  }
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
@@ -92,6 +109,7 @@ async function initSchemaAndSeed(pool: Pool) {
       is_combo BOOLEAN NOT NULL DEFAULT FALSE,
       combo_items JSONB NOT NULL DEFAULT '[]'::jsonb,
       discount_percent INTEGER NOT NULL DEFAULT 0,
+      is_seasonal BOOLEAN NOT NULL DEFAULT FALSE,
       status TEXT NOT NULL DEFAULT 'PUBLISHED',
       featured_order INTEGER NOT NULL DEFAULT 99,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -103,6 +121,7 @@ async function initSchemaAndSeed(pool: Pool) {
     ALTER TABLE products ADD COLUMN IF NOT EXISTS is_combo BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE products ADD COLUMN IF NOT EXISTS combo_items JSONB NOT NULL DEFAULT '[]'::jsonb;
     ALTER TABLE products ADD COLUMN IF NOT EXISTS discount_percent INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS is_seasonal BOOLEAN NOT NULL DEFAULT FALSE;
 
     CREATE TABLE IF NOT EXISTS promo_codes (
       id SERIAL PRIMARY KEY,

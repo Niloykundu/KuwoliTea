@@ -32,6 +32,7 @@ export interface CachedProduct {
   is_combo?: boolean;
   combo_items?: Array<{ name: string; weight: string; qty: number }>;
   discount_percent?: number;
+  is_seasonal?: boolean;
   status: string;
   featured_order: number;
   created_at: string;

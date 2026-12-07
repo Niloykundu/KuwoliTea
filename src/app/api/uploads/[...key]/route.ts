@@ -6,6 +6,9 @@ export async function GET(
   context: { params: Promise<{ key: string[] }> }
 ) {
   const { key } = await context.params;
+  if (!key || key.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
+    return NextResponse.json({ error: "Invalid object key" }, { status: 400 });
+  }
   const objectKey = key.join("/");
   if (!objectKey) {
     return NextResponse.json({ error: "Object key required" }, { status: 400 });
@@ -19,6 +22,7 @@ export async function GET(
         status: 304,
         headers: {
           ETag: etag,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "public, max-age=31536000, immutable",
         },
       });
@@ -28,6 +32,7 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": contentType,
+        "X-Content-Type-Options": "nosniff",
         ETag: etag,
         "Cache-Control": "public, max-age=31536000, immutable",
       },

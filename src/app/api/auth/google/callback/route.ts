@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
-import { createSession, SESSION_COOKIE } from "@/lib/auth";
+import { createSession, getSessionCookieOptions, SESSION_COOKIE } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
         [googleId, userId]
       );
     } else {
-      const randomPassHash = bcrypt.hashSync(
+      const randomPassHash = await bcrypt.hash(
         crypto.randomBytes(24).toString("hex"),
         10
       );
@@ -93,12 +93,7 @@ export async function GET(req: NextRequest) {
     const sessionToken = await createSession(userId);
     const res = NextResponse.redirect(new URL("/account", origin));
     res.cookies.delete("kuwoli_oauth_state");
-    res.cookies.set(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 14,
-    });
+    res.cookies.set(SESSION_COOKIE, sessionToken, getSessionCookieOptions(req));
 
     return res;
   } catch {

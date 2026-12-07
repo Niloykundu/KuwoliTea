@@ -111,6 +111,7 @@ function AddProductForm() {
         ]
   );
   const [isCombo, setIsCombo] = useState(mode === "combo");
+  const [isSeasonal, setIsSeasonal] = useState(false);
   const [comboItems, setComboItems] = useState<
     Array<{ name: string; weight: string; qty: string }>
   >(
@@ -271,6 +272,7 @@ function AddProductForm() {
           quantity_options: cleanedOptions,
           is_combo: isCombo,
           combo_items: cleanedComboItems,
+          is_seasonal: isSeasonal,
           status: targetStatus,
         }),
       });
@@ -1058,6 +1060,22 @@ function AddProductForm() {
                     </div>
                     <div className="text-xs text-[#5C6B67]">
                       Hold in admin until harvest arrives.
+                    </div>
+                  </div>
+                </label>
+                <label className="flex cursor-pointer items-start gap-3 rounded border border-[#D8D2C5] bg-[#FAF6EE] p-3.5">
+                  <input
+                    type="checkbox"
+                    checked={isSeasonal}
+                    onChange={(e) => setIsSeasonal(e.target.checked)}
+                    className="mt-0.5 accent-[#13342F]"
+                  />
+                  <div>
+                    <div className="font-mono-label text-[11px] font-semibold">
+                      SEASONAL RELEASES (&ldquo;CHECK NEW BLENDS&rdquo;)
+                    </div>
+                    <div className="text-xs text-[#5C6B67]">
+                      Feature this product in the Seasonal Releases section on the home page.
                     </div>
                   </div>
                 </label>
