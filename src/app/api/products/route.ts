@@ -116,13 +116,22 @@ export async function POST(req: NextRequest) {
 
   const normalizedOptions = Array.isArray(quantity_options)
     ? quantity_options
-        .map((o: { label?: string; price?: number; pack_count?: number; badge?: string; image_url?: string }) => ({
-          label: String(o?.label || "").trim(),
-          price: Number(o?.price),
-          ...(o?.pack_count ? { pack_count: Math.max(1, Number(o.pack_count) || 1) } : {}),
-          ...(o?.badge ? { badge: String(o.badge).trim() } : {}),
-          ...(o?.image_url ? { image_url: String(o.image_url).trim() } : {}),
-        }))
+        .map((o: { label?: string; price?: number; pack_count?: number; badge?: string; image_url?: string; images?: string[] }) => {
+          const optImgs = Array.isArray(o?.images)
+            ? Array.from(new Set(o.images.map((u) => String(u || "").trim()).filter(Boolean)))
+            : o?.image_url
+            ? [String(o.image_url).trim()]
+            : [];
+          const primaryOptImg = optImgs[0] || (o?.image_url ? String(o.image_url).trim() : "");
+          return {
+            label: String(o?.label || "").trim(),
+            price: Number(o?.price),
+            ...(o?.pack_count ? { pack_count: Math.max(1, Number(o.pack_count) || 1) } : {}),
+            ...(o?.badge ? { badge: String(o.badge).trim() } : {}),
+            ...(primaryOptImg ? { image_url: primaryOptImg } : {}),
+            ...(optImgs.length > 0 ? { images: optImgs } : {}),
+          };
+        })
         .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0)
     : [];
 

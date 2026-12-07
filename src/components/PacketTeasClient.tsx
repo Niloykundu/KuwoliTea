@@ -23,6 +23,17 @@ interface Product {
   stock: number;
   tasting_notes: string;
   image_url: string;
+  quantity_options?: Array<{
+    label: string;
+    price: number;
+    image_url?: string;
+    images?: string[];
+  }>;
+}
+
+function getCardImage(p: Product) {
+  const firstOpt = Array.isArray(p.quantity_options) ? p.quantity_options[0] : undefined;
+  return firstOpt?.images?.[0] || firstOpt?.image_url || p.image_url;
 }
 
 export function PacketTeasClient({
@@ -68,7 +79,7 @@ export function PacketTeasClient({
       weight: p.weight,
       category: p.category,
       price: applyDiscount(p.price, p.discount_percent),
-      image_url: p.image_url,
+      image_url: getCardImage(p),
     });
     setAddedId(p.id);
     setTimeout(() => setAddedId(null), 1300);
@@ -165,7 +176,7 @@ export function PacketTeasClient({
                 <Link href={`/packet-teas/${p.slug}`} className="block">
                   <div className="overflow-hidden rounded bg-[#F3EFE6]">
                     <img
-                      src={p.image_url}
+                      src={getCardImage(p)}
                       alt={p.name}
                       className="h-36 w-full object-cover transition-transform duration-500 group-hover:scale-105 sm:h-56"
                     />

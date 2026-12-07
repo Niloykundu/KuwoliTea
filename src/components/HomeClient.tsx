@@ -36,6 +36,17 @@ interface Product {
   tasting_notes: string;
   brew_profile: string;
   image_url: string;
+  quantity_options?: Array<{
+    label: string;
+    price: number;
+    image_url?: string;
+    images?: string[];
+  }>;
+}
+
+function getCardImage(p: Product) {
+  const firstOpt = Array.isArray(p.quantity_options) ? p.quantity_options[0] : undefined;
+  return firstOpt?.images?.[0] || firstOpt?.image_url || p.image_url;
 }
 
 interface HeroSlide {
@@ -103,7 +114,7 @@ export function HomeClient({
       weight: p.weight,
       category: p.category,
       price: applyDiscount(p.price, p.discount_percent),
-      image_url: p.image_url,
+      image_url: getCardImage(p),
     });
     setAddedId(p.id);
     setTimeout(() => setAddedId(null), 1400);
@@ -346,7 +357,7 @@ export function HomeClient({
                   className="group block overflow-hidden rounded-lg bg-[#D8EAE9] p-2"
                 >
                   <img
-                    src={classicProduct.image_url}
+                    src={getCardImage(classicProduct)}
                     alt={classicProduct.name}
                     className="h-64 w-full rounded object-cover transition-transform duration-500 group-hover:scale-105"
                   />
@@ -411,7 +422,7 @@ export function HomeClient({
                   className="group block overflow-hidden rounded-lg bg-[#F3EFE6] p-2"
                 >
                   <img
-                    src={goldProduct.image_url}
+                    src={getCardImage(goldProduct)}
                     alt={goldProduct.name}
                     className="h-64 w-full rounded object-cover transition-transform duration-500 group-hover:scale-105"
                   />
@@ -561,7 +572,7 @@ export function HomeClient({
                     <Link href={`/packet-teas/${p.slug}`} className="block">
                       <div className="overflow-hidden rounded bg-[#F3EFE6]">
                         <img
-                          src={p.image_url}
+                          src={getCardImage(p)}
                           alt={p.name}
                           className="h-60 w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />

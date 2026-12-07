@@ -37,27 +37,46 @@ export function ProductDetailClient({
         )
       : [];
     if (opts.length > 0) {
-      return opts.map((o) => ({
-        label: o.label.trim(),
-        price: Number(o.price),
-        pack_count: o.pack_count ? Number(o.pack_count) : undefined,
-        badge: o.badge ? String(o.badge).trim() : "",
-        image_url: o.image_url ? String(o.image_url).trim() : "",
-      }));
+      return opts.map((o) => {
+        const optImgs = Array.isArray(o.images) && o.images.length > 0
+          ? Array.from(new Set(o.images.map((u) => String(u || "").trim()).filter(Boolean)))
+          : o.image_url && String(o.image_url).trim()
+          ? [String(o.image_url).trim()]
+          : [];
+        return {
+          label: o.label.trim(),
+          price: Number(o.price),
+          pack_count: o.pack_count ? Number(o.pack_count) : undefined,
+          badge: o.badge ? String(o.badge).trim() : "",
+          image_url: optImgs[0] || "",
+          images: optImgs,
+        };
+      });
     }
-    return [{ label: product.weight, price: Number(product.price), pack_count: 1, badge: "", image_url: "" }];
+    return [{ label: product.weight, price: Number(product.price), pack_count: 1, badge: "", image_url: "", images: [] as string[] }];
   }, [product.quantity_options, product.weight, product.price]);
 
-  const gallery = useMemo(() => {
-    const imgs = Array.isArray(product.images)
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const selectedOption = quantityOptions[selectedIdx] || quantityOptions[0];
+
+  const getGalleryForOption = (opt: (typeof quantityOptions)[number] | undefined) => {
+    if (opt && opt.images.length > 0) {
+      return opt.images;
+    }
+    const baseImgs = Array.isArray(product.images)
       ? product.images.filter((u) => typeof u === "string" && u.trim())
       : [];
-    const optImgs = quantityOptions
-      .map((o) => o.image_url)
-      .filter((u): u is string => Boolean(u && u.trim()));
-    const combined = Array.from(new Set([...(imgs.length > 0 ? imgs : [product.image_url]), ...optImgs]));
-    return combined;
-  }, [product.images, product.image_url, quantityOptions]);
+    const allBase = baseImgs.length > 0 ? baseImgs : [product.image_url].filter(Boolean);
+    const assignedElsewhere = new Set(quantityOptions.flatMap((o) => o.images));
+    const generalOnly = allBase.filter((u) => !assignedElsewhere.has(u));
+    return generalOnly.length > 0 ? generalOnly : allBase;
+  };
+
+  const gallery = useMemo(
+    () => getGalleryForOption(selectedOption),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedOption, product.images, product.image_url, quantityOptions]
+  );
 
   const comboItems = useMemo(() => {
     return Array.isArray(product.combo_items)
@@ -66,13 +85,12 @@ export function ProductDetailClient({
   }, [product.combo_items]);
 
   const [activeImage, setActiveImage] = useState(
-    quantityOptions[0]?.image_url || gallery[0]
+    () => getGalleryForOption(quantityOptions[0])[0] || product.image_url
   );
-  const [selectedIdx, setSelectedIdx] = useState(0);
   const [packetCount, setPacketCount] = useState(1);
   const [added, setAdded] = useState(false);
 
-  const selectedOption = quantityOptions[selectedIdx] || quantityOptions[0];
+  const displayedImage = gallery.includes(activeImage) ? activeImage : (gallery[0] || product.image_url);
   const discountPct = Math.min(90, Math.max(0, Number(product.discount_percent) || 0));
   const unitSalePrice = applyDiscount(selectedOption.price, discountPct);
   const totalPrice = unitSalePrice * packetCount;
@@ -81,14 +99,8 @@ export function ProductDetailClient({
 
   const handleSelectOption = (idx: number) => {
     setSelectedIdx(idx);
-    const opt = quantityOptions[idx];
-    if (opt?.image_url) {
-      setActiveImage(opt.image_url);
-    } else if (gallery[idx]) {
-      setActiveImage(gallery[idx]);
-    } else {
-      setActiveImage(gallery[0]);
-    }
+    const nextGallery = getGalleryForOption(quantityOptions[idx]);
+    setActiveImage(nextGallery[0] || product.image_url);
   };
 
   const handleAddToCart = () => {
@@ -135,7 +147,7 @@ export function ProductDetailClient({
             <div className="overflow-hidden rounded-xl border border-[#D8D2C5] bg-white p-3 shadow-sm">
               <div className="overflow-hidden rounded-lg bg-[#F3EFE6]">
                 <img
-                  src={activeImage}
+                  src={displayedImage}
                   alt={product.name}
                   className="h-[420px] w-full object-cover sm:h-[480px]"
                 />
@@ -145,7 +157,7 @@ export function ProductDetailClient({
             {gallery.length > 1 && (
               <div className="mt-4 grid grid-cols-4 gap-3 sm:grid-cols-5">
                 {gallery.map((imgUrl, idx) => {
-                  const active = activeImage === imgUrl;
+                  const active = displayedImage === imgUrl;
                   return (
                     <button
                       key={`${imgUrl}-${idx}`}

@@ -66,6 +66,7 @@ export default function EditBlendPage() {
       pack_count?: string;
       badge?: string;
       image_url?: string;
+      images?: string[];
     }>
   >([]);
   const [isCombo, setIsCombo] = useState(false);
@@ -119,13 +120,22 @@ export default function EditBlendPage() {
                 pack_count?: number;
                 badge?: string;
                 image_url?: string;
-              }) => ({
-                label: String(o.label || ""),
-                price: String(o.price ?? ""),
-                pack_count: String(o.pack_count ?? "1"),
-                badge: String(o.badge ?? ""),
-                image_url: String(o.image_url ?? ""),
-              })
+                images?: string[];
+              }) => {
+                const optImgs = Array.isArray(o.images) && o.images.length > 0
+                  ? o.images.map((u) => String(u || "").trim()).filter(Boolean)
+                  : o.image_url
+                  ? [String(o.image_url).trim()]
+                  : [];
+                return {
+                  label: String(o.label || ""),
+                  price: String(o.price ?? ""),
+                  pack_count: String(o.pack_count ?? "1"),
+                  badge: String(o.badge ?? ""),
+                  image_url: optImgs[0] || "",
+                  images: optImgs,
+                };
+              }
             )
           : [];
         setQuantityOptions(loadedOpts);
@@ -204,6 +214,17 @@ export default function EditBlendPage() {
     setImages((prev) => [url, ...prev.filter((u) => u !== url)]);
   };
 
+  const toggleImageForWeight = (optIdx: number, url: string) => {
+    setQuantityOptions((prev) =>
+      prev.map((opt, i) => {
+        if (i !== optIdx) return opt;
+        const current = opt.images && opt.images.length > 0 ? opt.images : opt.image_url ? [opt.image_url] : [];
+        const next = current.includes(url) ? current.filter((u) => u !== url) : [...current, url];
+        return { ...opt, images: next, image_url: next[0] || "" };
+      })
+    );
+  };
+
   const removeGalleryImage = (url: string) => {
     setImages((prev) => {
       const next = prev.filter((u) => u !== url);
@@ -213,9 +234,10 @@ export default function EditBlendPage() {
       return next;
     });
     setQuantityOptions((prev) =>
-      prev.map((opt) =>
-        opt.image_url === url ? { ...opt, image_url: "" } : opt
-      )
+      prev.map((opt) => {
+        const nextImgs = (opt.images || (opt.image_url ? [opt.image_url] : [])).filter((u) => u !== url);
+        return { ...opt, images: nextImgs, image_url: nextImgs[0] || "" };
+      })
     );
   };
 
@@ -224,17 +246,19 @@ export default function EditBlendPage() {
     setError("");
     setSavedNotice(false);
     try {
-      const cleanedOptions = isCombo
-        ? []
-        : quantityOptions
-            .map((o) => ({
-              label: o.label.trim(),
-              price: Number(o.price),
-              pack_count: Math.max(1, Number(o.pack_count) || 1),
-              badge: (o.badge || "").trim(),
-              image_url: (o.image_url || "").trim(),
-            }))
-            .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
+      const cleanedOptions = quantityOptions
+        .map((o) => {
+          const optImgs = o.images && o.images.length > 0 ? o.images : o.image_url ? [o.image_url] : [];
+          return {
+            label: o.label.trim(),
+            price: Number(o.price),
+            pack_count: Math.max(1, Number(o.pack_count) || 1),
+            badge: (o.badge || "").trim(),
+            image_url: (optImgs[0] || "").trim(),
+            images: optImgs,
+          };
+        })
+        .filter((o) => o.label && Number.isFinite(o.price) && o.price >= 0);
 
       const cleanedComboItems = isCombo
         ? comboItems
@@ -509,8 +533,7 @@ export default function EditBlendPage() {
                     </div>
                   </div>
 
-                  {/* Pack Sizes / Multi-Pack Options (hidden for single-price Combo Packs) */}
-                  {!isCombo && (
+                  {/* Pack Sizes / Multi-Pack Options */}
                   <div className="rounded-lg border border-[#D8D2C5] bg-white p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -607,39 +630,114 @@ export default function EditBlendPage() {
                               </button>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
-                              <img
-                                src={opt.image_url || images[0] || imageUrl || ARTWORK_OPTIONS[0]}
-                                alt={opt.label || "Option"}
-                                className="h-8 w-8 rounded border border-[#D8D2C5] bg-white object-cover"
-                              />
-                              <select
-                                value={opt.image_url || ""}
-                                onChange={(e) =>
-                                  setQuantityOptions((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx ? { ...row, image_url: e.target.value } : row
-                                    )
-                                  )
-                                }
-                                className="flex-1 rounded border border-[#D8D2C5] bg-white px-2.5 py-1.5 text-[11px]"
-                              >
-                                <option value="">Packet Image: Use Primary Photo</option>
-                                {Array.from(new Set([...images, ...ARTWORK_OPTIONS])).map(
-                                  (u, uIdx) => (
-                                    <option key={u} value={u}>
-                                      Image #{uIdx + 1} ({u.split("/").pop()})
-                                    </option>
-                                  )
-                                )}
-                              </select>
-                            </div>
+                            {(() => {
+                              const optImgs =
+                                opt.images && opt.images.length > 0
+                                  ? opt.images
+                                  : opt.image_url
+                                  ? [opt.image_url]
+                                  : [];
+                              const availablePool = Array.from(new Set([...images, ...ARTWORK_OPTIONS])).filter(
+                                (u) => !optImgs.includes(u)
+                              );
+                              return (
+                                <div className="space-y-2 rounded border border-[#E6E0D4] bg-white p-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-mono-label text-[9px] font-semibold tracking-[0.08em] text-[#13342F]">
+                                      IMAGES FOR {opt.label || `WEIGHT #${idx + 1}`} ({optImgs.length})
+                                    </span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {availablePool.length > 0 && (
+                                        <select
+                                          value=""
+                                          onChange={(e) => {
+                                            const chosen = e.target.value;
+                                            if (!chosen) return;
+                                            if (!images.includes(chosen)) {
+                                              setImages((prev) => [...prev, chosen]);
+                                            }
+                                            toggleImageForWeight(idx, chosen);
+                                          }}
+                                          className="rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2 py-1 text-[10px] text-[#13342F]"
+                                        >
+                                          <option value="">+ Add from gallery...</option>
+                                          {availablePool.map((u, uIdx) => (
+                                            <option key={u} value={u}>
+                                              Image #{uIdx + 1} ({u.split("/").pop()})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      )}
+                                      <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#13342F] bg-[#FAF6EE] px-2.5 py-1 font-mono-label text-[9px] font-semibold text-[#13342F] hover:bg-[#13342F] hover:text-white">
+                                        <Upload className="h-3 w-3" />
+                                        <span>UPLOAD IMAGE(S)</span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          multiple
+                                          className="hidden"
+                                          onChange={async (e) => {
+                                            const files = Array.from(e.target.files || []);
+                                            e.target.value = "";
+                                            if (files.length === 0) return;
+                                            setUploadingImage(true);
+                                            try {
+                                              const uploaded: string[] = [];
+                                              for (const f of files) {
+                                                const fd = new FormData();
+                                                fd.append("file", f);
+                                                const r = await fetch("/api/uploads", { method: "POST", body: fd });
+                                                const d = await r.json();
+                                                if (r.ok && d.url) uploaded.push(d.url);
+                                              }
+                                              if (uploaded.length > 0) {
+                                                setImages((prev) => Array.from(new Set([...prev, ...uploaded])));
+                                                setQuantityOptions((prev) =>
+                                                  prev.map((row, i) => {
+                                                    if (i !== idx) return row;
+                                                    const existingImgs = row.images && row.images.length > 0 ? row.images : row.image_url ? [row.image_url] : [];
+                                                    const nextImgs = Array.from(new Set([...existingImgs, ...uploaded]));
+                                                    return { ...row, images: nextImgs, image_url: nextImgs[0] || "" };
+                                                  })
+                                                );
+                                              }
+                                            } finally {
+                                              setUploadingImage(false);
+                                            }
+                                          }}
+                                        />
+                                      </label>
+                                    </div>
+                                  </div>
+                                  {optImgs.length === 0 ? (
+                                    <div className="text-[10px] text-[#5C6B67]">
+                                      No weight-specific images yet — using default gallery. Upload or add multiple images above.
+                                    </div>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-2">
+                                      {optImgs.map((u, uIdx) => (
+                                        <div key={`${u}-${uIdx}`} className="group relative h-12 w-12 overflow-hidden rounded border border-[#D8D2C5] bg-[#FAF6EE]">
+                                          <img src={u} alt={`${opt.label} ${uIdx + 1}`} className="h-full w-full object-cover" />
+                                          <button
+                                            type="button"
+                                            title="Remove image from this weight"
+                                            onClick={() => toggleImageForWeight(idx, u)}
+                                            className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#994828] text-white opacity-90 hover:opacity-100"
+                                          >
+                                            <X className="h-2.5 w-2.5" />
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
-                  )}
                 </div>
               )}
 
@@ -649,7 +747,7 @@ export default function EditBlendPage() {
                     Packet Gallery ({images.length} Image{images.length === 1 ? "" : "s"})
                   </h2>
                   <p className="mt-1 text-xs text-[#5C6B67]">
-                    Upload or remove product photos. The first image is the primary card photo.{" "}
+                    Upload or remove product photos. Click weight badges under any photo to show it only when that size is selected.{" "}
                     <span className="font-mono-label text-[10px] font-semibold text-[#994828]">
                       Recommended: 1000 × 1000 px (1:1 square, JPG/PNG/WebP, max 5 MB)
                     </span>
@@ -660,11 +758,11 @@ export default function EditBlendPage() {
                       No images in Packet Gallery yet. Upload a photo or choose a preset below.
                     </div>
                   ) : (
-                    <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                       {images.map((url, idx) => (
                         <div
                           key={`${url}-${idx}`}
-                          className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1 ${
+                          className={`relative overflow-hidden rounded border-2 bg-[#FAF6EE] p-1.5 ${
                             idx === 0 ? "border-[#13342F]" : "border-[#D8D2C5]"
                           }`}
                         >
@@ -690,6 +788,34 @@ export default function EditBlendPage() {
                               <span>DELETE</span>
                             </button>
                           </div>
+                          {quantityOptions.length > 0 && (
+                            <div className="mt-1.5 border-t border-[#E6E0D4] pt-1.5">
+                              <div className="font-mono-label mb-1 text-[8px] text-[#5C6B67]">
+                                SHOW FOR WEIGHT:
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {quantityOptions.map((opt, optIdx) => {
+                                  const optImgs = opt.images && opt.images.length > 0 ? opt.images : opt.image_url ? [opt.image_url] : [];
+                                  const active = optImgs.includes(url);
+                                  return (
+                                    <button
+                                      key={`${opt.label}-${optIdx}`}
+                                      type="button"
+                                      onClick={() => toggleImageForWeight(optIdx, url)}
+                                      className={`rounded px-1.5 py-0.5 font-mono-label text-[8px] font-semibold transition-colors ${
+                                        active
+                                          ? "bg-[#13342F] text-white"
+                                          : "border border-[#D8D2C5] bg-white text-[#5C6B67] hover:border-[#13342F]"
+                                      }`}
+                                    >
+                                      {active ? "✓ " : ""}
+                                      {opt.label || `Size ${optIdx + 1}`}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

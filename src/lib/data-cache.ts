@@ -28,6 +28,7 @@ export interface CachedProduct {
     pack_count?: number;
     badge?: string;
     image_url?: string;
+    images?: string[];
   }>;
   is_combo?: boolean;
   combo_items?: Array<{ name: string; weight: string; qty: number }>;
