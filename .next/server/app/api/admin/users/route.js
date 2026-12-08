@@ -1,6 +1,6 @@
 (()=>{var a={};a.id=6950,a.ids=[6950],a.modules={261:a=>{"use strict";a.exports=require("next/dist/shared/lib/router/utils/app-paths")},3295:a=>{"use strict";a.exports=require("next/dist/server/app-render/after-task-async-storage.external.js")},9957:(a,b,c)=>{"use strict";c.a(a,async(a,d)=>{try{c.r(b),c.d(b,{DELETE:()=>n,GET:()=>k,PATCH:()=>l,POST:()=>m});var e=c(10641),f=c(87082),g=c.n(f),h=c(35552),i=c(67360),j=a([h,i]);async function k(a){let b=await (0,i.aN)();if(!b||"admin"!==b.role)return e.NextResponse.json({error:"Admin authentication required"},{status:401});let{searchParams:c}=new URL(a.url),d=c.get("search")?.trim(),f=c.get("role"),g=await (0,h.t)(),j=[],k=[];if(f&&"ALL"!==f&&(k.push(f.toLowerCase()),j.push(`LOWER(u.role) = $${k.length}`)),d){k.push(`%${d}%`);let a=k.length;j.push(`(LOWER(u.name) LIKE LOWER($${a}) OR LOWER(u.email) LIKE LOWER($${a}) OR LOWER(u.phone) LIKE LOWER($${a}))`)}let l=j.length?`WHERE ${j.join(" AND ")}`:"",m=await g.query(`SELECT u.id, u.name, u.email, u.phone, u.address, u.role, u.verified, u.google_id, u.created_at,
-            COUNT(o.id)::int AS order_count,
-            COALESCE(SUM(o.total), 0)::float AS total_spent
+            COUNT(o.id) FILTER (WHERE o.status <> 'CANCELLED')::int AS order_count,
+            COALESCE(SUM(o.total) FILTER (WHERE o.status <> 'CANCELLED'), 0)::float AS total_spent
      FROM users u
      LEFT JOIN orders o ON o.user_id = u.id
      ${l}

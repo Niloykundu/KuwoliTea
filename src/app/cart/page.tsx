@@ -219,7 +219,10 @@ export default function CartPage() {
     const code = promoInput.trim().toUpperCase();
     if (!code) return;
     try {
-      const res = await fetch(`/api/discounts?code=${encodeURIComponent(code)}`);
+      const emailQuery = customerEmail.trim()
+        ? `&email=${encodeURIComponent(customerEmail.trim())}`
+        : "";
+      const res = await fetch(`/api/discounts?code=${encodeURIComponent(code)}${emailQuery}`);
       const data = await res.json();
       if (res.ok && data?.promo) {
         const targetProdId = data.promo.target_product_id
@@ -232,7 +235,9 @@ export default function CartPage() {
         setAppliedPromoPct(Number(data.promo.discount_percent) || 0);
         setAppliedPromoTarget({ productId: targetProdId, category: targetCat });
         setPromoMsg(
-          `${data.promo.discount_percent}% discount (${data.promo.code}) applied for ${targetLabel}`
+          `${data.promo.discount_percent}% discount (${data.promo.code}) applied for ${targetLabel}${
+            data.promo.first_order_only ? " · 1st order only" : ""
+          }`
         );
       } else {
         setAppliedPromo("");

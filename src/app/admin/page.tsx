@@ -292,7 +292,7 @@ export default function AdminOverviewPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {["ALL", "DISPATCHED", "PACKED", "PENDING"].map((st) => (
+              {["ALL", "DISPATCHED", "PACKED", "PENDING", "CANCELLED"].map((st) => (
                 <button
                   key={st}
                   onClick={() => setOrderFilter(st)}
@@ -335,12 +335,14 @@ export default function AdminOverviewPage() {
                       <td className="py-3.5 pr-4 text-[#4C5C58]">{label}</td>
                       <td className="font-mono-label py-3.5 pr-4">{totalQty}</td>
                       <td className="font-mono-label py-3.5 pr-4 font-semibold">
-                        ${o.total.toFixed(2)}
+                        {formatINR(o.total)}
                       </td>
                       <td className="py-3.5">
                         <span
                           className={`rounded-full px-2.5 py-0.5 font-mono-label text-[9px] font-semibold ${
-                            o.status === "DISPATCHED" || o.status === "DELIVERED"
+                            o.status === "CANCELLED"
+                              ? "bg-red-100 text-red-700"
+                              : o.status === "DISPATCHED" || o.status === "DELIVERED"
                               ? "bg-[#D8EAE9] text-[#13342F]"
                               : o.status === "PACKED"
                               ? "bg-[#DDA23F]/25 text-[#994828]"

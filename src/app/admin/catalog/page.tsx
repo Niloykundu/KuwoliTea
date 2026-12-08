@@ -14,6 +14,7 @@ interface PromoCode {
   target_product_id?: number | null;
   target_category?: string;
   target_product_name?: string | null;
+  first_order_only?: boolean;
   active: boolean;
 }
 
@@ -41,6 +42,7 @@ export default function AdminCatalogPage() {
   const [newPromoCode, setNewPromoCode] = useState("");
   const [newPromoPct, setNewPromoPct] = useState("10");
   const [newPromoTarget, setNewPromoTarget] = useState("");
+  const [newPromoFirstOrderOnly, setNewPromoFirstOrderOnly] = useState(false);
   const [savingPromo, setSavingPromo] = useState(false);
 
   const categories = [
@@ -86,11 +88,13 @@ export default function AdminCatalogPage() {
           discount_percent: Number(newPromoPct) || 10,
           target_product_id,
           target_category,
+          first_order_only: newPromoFirstOrderOnly,
         }),
       });
       if (res.ok) {
         setNewPromoCode("");
         setNewPromoTarget("");
+        setNewPromoFirstOrderOnly(false);
         await loadPromos();
       }
     } finally {
@@ -253,6 +257,15 @@ export default function AdminCatalogPage() {
                   </option>
                 ))}
               </select>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2.5 py-1.5 font-mono-label text-[10px] font-semibold text-[#13342F]">
+                <input
+                  type="checkbox"
+                  checked={newPromoFirstOrderOnly}
+                  onChange={(e) => setNewPromoFirstOrderOnly(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#13342F]"
+                />
+                <span>NEW USER 1ST ORDER ONLY</span>
+              </label>
               <button
                 type="submit"
                 disabled={savingPromo}
@@ -279,6 +292,11 @@ export default function AdminCatalogPage() {
                   {(pr.target_product_name || pr.target_category) && (
                     <span className="text-[#994828]">
                       ({pr.target_product_name || pr.target_category})
+                    </span>
+                  )}
+                  {pr.first_order_only && (
+                    <span className="rounded bg-[#994828]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#994828]">
+                      1ST ORDER ONLY
                     </span>
                   )}
                   <button

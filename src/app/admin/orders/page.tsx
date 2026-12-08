@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, FileText, Hourglass, Package, Save, Search, Truck } from "lucide-react";
+import { CheckCircle2, Download, FileText, Hourglass, Package, Save, Search, Truck, XCircle } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
 import { formatINR } from "@/lib/currency";
@@ -20,7 +20,7 @@ interface Order {
   customer_email: string;
   delivery_address: string;
   total: number;
-  status: "PENDING" | "PACKED" | "DISPATCHED" | "DELIVERED";
+  status: "PENDING" | "PACKED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
   created_at: string;
   items: OrderItem[];
 }
@@ -30,6 +30,7 @@ const NEXT_STATUS: Record<Order["status"], Order["status"]> = {
   PACKED: "DISPATCHED",
   DISPATCHED: "DELIVERED",
   DELIVERED: "DELIVERED",
+  CANCELLED: "CANCELLED",
 };
 
 export default function AdminOrdersPage() {
@@ -45,6 +46,9 @@ export default function AdminOrdersPage() {
   const [otherChargeAmount, setOtherChargeAmount] = useState("0");
   const [savingShipping, setSavingShipping] = useState(false);
   const [shippingSaved, setShippingSaved] = useState(false);
+  const [exportPeriod, setExportPeriod] = useState<"weekly" | "monthly" | "yearly" | "all" | "custom">("monthly");
+  const [exportFrom, setExportFrom] = useState("");
+  const [exportTo, setExportTo] = useState("");
 
   const loadOrders = async () => {
     const res = await fetch("/api/orders");
@@ -132,6 +136,36 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleCancelOrder = async (order: Order) => {
+    if (order.status === "CANCELLED") return;
+    if (!confirm(`Cancel order ${order.order_number} for ${order.customer_name}? Stock will be restored automatically.`)) {
+      return;
+    }
+    setUpdating(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "CANCELLED" }),
+      });
+      if (res.ok) {
+        await loadOrders();
+      }
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const getExportUrl = () => {
+    const params = new URLSearchParams({ period: exportPeriod });
+    if (filter !== "ALL") params.set("status", filter);
+    if (exportPeriod === "custom") {
+      if (exportFrom) params.set("from", exportFrom);
+      if (exportTo) params.set("to", exportTo);
+    }
+    return `/api/admin/orders/export?${params.toString()}`;
+  };
+
   const pendingCount = orders.filter((o) => o.status === "PENDING").length;
   const packedCount = orders.filter((o) => o.status === "PACKED").length;
   const dispatchedCount = orders.filter(
@@ -151,15 +185,60 @@ export default function AdminOrdersPage() {
             </h1>
           </div>
 
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C6B67]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search #KW, customer, blend..."
-              className="w-64 rounded border border-[#D8D2C5] bg-[#FAF6EE] py-2 pl-8 pr-3 text-xs focus:border-[#13342F] focus:outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C6B67]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search #KW, customer, blend..."
+                className="w-60 rounded border border-[#D8D2C5] bg-[#FAF6EE] py-2 pl-8 pr-3 text-xs focus:border-[#13342F] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 rounded border border-[#D8D2C5] bg-[#FAF6EE] px-2.5 py-1.5">
+              <select
+                value={exportPeriod}
+                onChange={(e) =>
+                  setExportPeriod(
+                    e.target.value as "weekly" | "monthly" | "yearly" | "all" | "custom"
+                  )
+                }
+                className="bg-transparent font-mono-label text-[10px] font-semibold text-[#13342F] focus:outline-none"
+              >
+                <option value="weekly">WEEKLY (7 DAYS)</option>
+                <option value="monthly">MONTHLY (30 DAYS)</option>
+                <option value="yearly">YEARLY (365 DAYS)</option>
+                <option value="all">ALL TIME</option>
+                <option value="custom">CUSTOM DATES</option>
+              </select>
+              {exportPeriod === "custom" && (
+                <>
+                  <input
+                    type="date"
+                    value={exportFrom}
+                    onChange={(e) => setExportFrom(e.target.value)}
+                    className="rounded border border-[#D8D2C5] bg-white px-2 py-1 text-[11px]"
+                  />
+                  <span className="text-[10px] text-[#5C6B67]">to</span>
+                  <input
+                    type="date"
+                    value={exportTo}
+                    onChange={(e) => setExportTo(e.target.value)}
+                    className="rounded border border-[#D8D2C5] bg-white px-2 py-1 text-[11px]"
+                  />
+                </>
+              )}
+              <a
+                href={getExportUrl()}
+                download
+                className="inline-flex items-center gap-1.5 rounded bg-[#13342F] px-3 py-1.5 font-mono-label text-[10px] font-semibold tracking-[0.06em] text-[#FAF6EE] hover:bg-[#1B463F]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>EXPORT EXCEL</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -307,7 +386,7 @@ export default function AdminOrdersPage() {
           <Reveal direction="left" className="rounded-lg border border-[#D8D2C5] bg-white p-5 lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] pb-4">
               <div className="flex flex-wrap gap-2">
-                {["ALL", "PENDING", "PACKED", "DISPATCHED"].map((st) => (
+                {["ALL", "PENDING", "PACKED", "DISPATCHED", "DELIVERED", "CANCELLED"].map((st) => (
                   <button
                     key={st}
                     onClick={() => setFilter(st)}
@@ -362,7 +441,9 @@ export default function AdminOrdersPage() {
                         <td className="py-3.5">
                           <span
                             className={`rounded-full px-2.5 py-0.5 font-mono-label text-[9px] font-semibold ${
-                              o.status === "DISPATCHED" || o.status === "DELIVERED"
+                              o.status === "CANCELLED"
+                                ? "bg-red-100 text-red-700"
+                                : o.status === "DISPATCHED" || o.status === "DELIVERED"
                                 ? "bg-[#D8EAE9] text-[#13342F]"
                                 : o.status === "PACKED"
                                 ? "bg-[#DDA23F]/25 text-[#994828]"
@@ -393,7 +474,13 @@ export default function AdminOrdersPage() {
                       {selected.order_number}
                     </h2>
                   </div>
-                  <span className="rounded-full bg-[#D8EAE9] px-3 py-0.5 font-mono-label text-[10px] font-semibold text-[#13342F]">
+                  <span
+                    className={`rounded-full px-3 py-0.5 font-mono-label text-[10px] font-semibold ${
+                      selected.status === "CANCELLED"
+                        ? "bg-red-100 text-red-700"
+                        : "bg-[#D8EAE9] text-[#13342F]"
+                    }`}
+                  >
                     {selected.status}
                   </span>
                 </div>
@@ -434,27 +521,45 @@ export default function AdminOrdersPage() {
                   </span>
                 </div>
 
-                <button
-                  disabled={updating || selected.status === "DELIVERED"}
-                  onClick={() => handleUpdateStatus(selected)}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded bg-[#13342F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] hover:bg-[#1B463F] disabled:opacity-60"
-                >
-                  {selected.status === "DELIVERED" ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>DELIVERED</span>
-                    </>
-                  ) : (
-                    <>
-                      <Truck className="h-4 w-4" />
-                      <span>
-                        {updating
-                          ? "UPDATING..."
-                          : `MARK AS ${NEXT_STATUS[selected.status]}`}
-                      </span>
-                    </>
-                  )}
-                </button>
+                {selected.status !== "CANCELLED" && (
+                  <button
+                    disabled={updating || selected.status === "DELIVERED"}
+                    onClick={() => handleUpdateStatus(selected)}
+                    className="mt-5 flex w-full items-center justify-center gap-2 rounded bg-[#13342F] py-3 font-mono-label text-xs font-semibold tracking-[0.1em] text-[#FAF6EE] hover:bg-[#1B463F] disabled:opacity-60"
+                  >
+                    {selected.status === "DELIVERED" ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>DELIVERED</span>
+                      </>
+                    ) : (
+                      <>
+                        <Truck className="h-4 w-4" />
+                        <span>
+                          {updating
+                            ? "UPDATING..."
+                            : `MARK AS ${NEXT_STATUS[selected.status]}`}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {selected.status !== "CANCELLED" ? (
+                  <button
+                    disabled={updating}
+                    onClick={() => handleCancelOrder(selected)}
+                    className="mt-2.5 flex w-full items-center justify-center gap-2 rounded border border-red-300 bg-red-50 py-2.5 font-mono-label text-[11px] font-semibold tracking-[0.08em] text-red-700 hover:bg-red-100 disabled:opacity-60"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    <span>{updating ? "CANCELLING..." : "CANCEL ORDER & RESTOCK"}</span>
+                  </button>
+                ) : (
+                  <div className="mt-5 flex w-full items-center justify-center gap-2 rounded border border-red-200 bg-red-50 py-3 font-mono-label text-xs font-semibold tracking-[0.08em] text-red-700">
+                    <XCircle className="h-4 w-4" />
+                    <span>ORDER CANCELLED (STOCK RESTORED)</span>
+                  </div>
+                )}
               </>
             ) : (
               <div className="text-xs text-[#5C6B67]">Select an order to inspect.</div>

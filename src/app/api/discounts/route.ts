@@ -10,17 +10,54 @@ export async function GET(req: NextRequest) {
   if (code) {
     const res = await pool.query(
       `SELECT pc.code, pc.discount_percent, pc.target_product_id, pc.target_category,
-              p.name AS target_product_name
+              pc.first_order_only, p.name AS target_product_name
        FROM promo_codes pc
        LEFT JOIN products p ON p.id = pc.target_product_id
        WHERE UPPER(pc.code) = $1 AND pc.active = TRUE
        LIMIT 1`,
       [code]
     );
-    if (!res.rows[0]) {
+    const promo = res.rows[0];
+    if (!promo) {
       return NextResponse.json({ error: "Invalid or inactive promo code" }, { status: 404 });
     }
-    return NextResponse.json({ promo: res.rows[0] });
+
+    if (promo.first_order_only) {
+      const sessionUser = await getSessionUser();
+      const emailParam = searchParams.get("email")?.trim().toLowerCase() || "";
+      const checkEmail = sessionUser?.email?.toLowerCase() || emailParam;
+      if (sessionUser) {
+        const prior = await pool.query(
+          `SELECT 1 FROM orders
+           WHERE (user_id = $1 OR LOWER(customer_email) = LOWER($2))
+             AND status <> 'CANCELLED'
+           LIMIT 1`,
+          [sessionUser.id, sessionUser.email]
+        );
+        if (prior.rows[0]) {
+          return NextResponse.json(
+            { error: "This coupon is valid for new users on their first order only." },
+            { status: 400 }
+          );
+        }
+      } else if (checkEmail) {
+        const prior = await pool.query(
+          `SELECT 1 FROM orders
+           WHERE LOWER(customer_email) = LOWER($1)
+             AND status <> 'CANCELLED'
+           LIMIT 1`,
+          [checkEmail]
+        );
+        if (prior.rows[0]) {
+          return NextResponse.json(
+            { error: "This coupon is valid for new users on their first order only." },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({ promo });
   }
 
   const user = await getSessionUser();
@@ -48,6 +85,7 @@ export async function POST(req: NextRequest) {
   const discountPercent = Math.min(90, Math.max(1, Math.round(Number(body.discount_percent) || 0)));
   const targetProductId = body.target_product_id ? Number(body.target_product_id) : null;
   const targetCategory = targetProductId ? "" : String(body.target_category || "").trim();
+  const firstOrderOnly = Boolean(body.first_order_only);
 
   if (!code) {
     return NextResponse.json({ error: "Promo code is required" }, { status: 400 });
@@ -55,16 +93,17 @@ export async function POST(req: NextRequest) {
 
   const pool = await ensureDb();
   const res = await pool.query(
-    `INSERT INTO promo_codes (code, discount_percent, target_product_id, target_category, active)
-     VALUES ($1, $2, $3, $4, TRUE)
+    `INSERT INTO promo_codes (code, discount_percent, target_product_id, target_category, first_order_only, active)
+     VALUES ($1, $2, $3, $4, $5, TRUE)
      ON CONFLICT (code)
      DO UPDATE SET
        discount_percent = EXCLUDED.discount_percent,
        target_product_id = EXCLUDED.target_product_id,
        target_category = EXCLUDED.target_category,
+       first_order_only = EXCLUDED.first_order_only,
        active = TRUE
      RETURNING *`,
-    [code, discountPercent, targetProductId, targetCategory]
+    [code, discountPercent, targetProductId, targetCategory, firstOrderOnly]
   );
 
   return NextResponse.json({ promo: res.rows[0] }, { status: 201 });

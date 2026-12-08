@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Mail, Plus, Search, Shield, Trash2, Users, X } from "lucide-react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { Reveal } from "@/components/Reveal";
+import { formatINR } from "@/lib/currency";
 import {
   AddressFields,
   AddressParts,
@@ -346,7 +347,7 @@ export default function AdminUsersPage() {
                             </span>
                           </td>
                           <td className="font-mono-label py-4 pr-4">
-                            {u.order_count} (${u.total_spent.toFixed(0)})
+                            {u.order_count} ({formatINR(u.total_spent)})
                           </td>
                           <td className="font-mono-label py-4 pr-4 text-[#5C6B67]">
                             {joined}

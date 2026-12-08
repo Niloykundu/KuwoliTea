@@ -348,6 +348,25 @@ export default function AccountPage() {
     }
   };
 
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+
+  const handleCancelOrder = async (orderId: number, orderNumber: string) => {
+    if (!confirm(`Cancel order ${orderNumber}?`)) return;
+    setCancellingId(orderId);
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "CANCELLED" }),
+      });
+      if (res.ok) {
+        await loadAccount();
+      }
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
   const handleReorder = (order: Order) => {
     for (const item of order.items) {
       addItem(
@@ -616,7 +635,9 @@ export default function AccountPage() {
                           </div>
                           <span
                             className={`rounded-full px-3 py-0.5 font-mono-label text-[10px] font-semibold tracking-[0.08em] ${
-                              order.status === "DISPATCHED"
+                              order.status === "CANCELLED"
+                                ? "bg-red-100 text-red-700"
+                                : order.status === "DISPATCHED" || order.status === "DELIVERED"
                                 ? "bg-[#D8EAE9] text-[#13342F]"
                                 : order.status === "PACKED"
                                 ? "bg-[#DDA23F]/25 text-[#994828]"
@@ -651,15 +672,27 @@ export default function AccountPage() {
                             <div className="font-serif-display text-lg font-semibold">
                               {formatINR(order.total)}
                             </div>
-                            <button
-                              onClick={() => handleReorder(order)}
-                              className="mt-1.5 inline-flex items-center gap-1.5 rounded border border-[#13342F] px-3 py-1 font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F] hover:bg-[#13342F] hover:text-white"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              <span>
-                                {reorderedId === order.id ? "ADDED ✓" : "REORDER"}
-                              </span>
-                            </button>
+                            <div className="mt-1.5 flex flex-wrap justify-end gap-2">
+                              {order.status === "PENDING" && (
+                                <button
+                                  type="button"
+                                  disabled={cancellingId === order.id}
+                                  onClick={() => handleCancelOrder(order.id, order.order_number)}
+                                  className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-3 py-1 font-mono-label text-[10px] font-semibold tracking-[0.08em] text-red-700 hover:bg-red-100 disabled:opacity-60"
+                                >
+                                  {cancellingId === order.id ? "CANCELLING..." : "CANCEL ORDER"}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleReorder(order)}
+                                className="inline-flex items-center gap-1.5 rounded border border-[#13342F] px-3 py-1 font-mono-label text-[10px] font-semibold tracking-[0.1em] text-[#13342F] hover:bg-[#13342F] hover:text-white"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>
+                                  {reorderedId === order.id ? "ADDED ✓" : "REORDER"}
+                                </span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>

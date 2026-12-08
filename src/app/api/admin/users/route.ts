@@ -34,8 +34,8 @@ export async function GET(req: NextRequest) {
 
   const res = await pool.query(
     `SELECT u.id, u.name, u.email, u.phone, u.address, u.role, u.verified, u.google_id, u.created_at,
-            COUNT(o.id)::int AS order_count,
-            COALESCE(SUM(o.total), 0)::float AS total_spent
+            COUNT(o.id) FILTER (WHERE o.status <> 'CANCELLED')::int AS order_count,
+            COALESCE(SUM(o.total) FILTER (WHERE o.status <> 'CANCELLED'), 0)::float AS total_spent
      FROM users u
      LEFT JOIN orders o ON o.user_id = u.id
      ${where}

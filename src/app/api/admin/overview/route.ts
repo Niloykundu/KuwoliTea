@@ -36,12 +36,14 @@ export async function GET() {
     }));
   }
 
-  const totalRevenue = orders.reduce((acc, o) => acc + Number(o.total || 0), 0);
-  const pendingCount = orders.filter((o) => o.status === "PENDING").length;
-  const packedCount = orders.filter((o) => o.status === "PACKED").length;
-  const dispatchedCount = orders.filter(
+  const activeOrders = orders.filter((o) => o.status !== "CANCELLED");
+  const totalRevenue = activeOrders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+  const pendingCount = activeOrders.filter((o) => o.status === "PENDING").length;
+  const packedCount = activeOrders.filter((o) => o.status === "PACKED").length;
+  const dispatchedCount = activeOrders.filter(
     (o) => o.status === "DISPATCHED" || o.status === "DELIVERED"
   ).length;
+  const cancelledCount = orders.filter((o) => o.status === "CANCELLED").length;
 
   const totalSealed = products.reduce((acc, p) => acc + Number(p.stock || 0), 0);
   const lowStockSkus = products.filter(
@@ -68,6 +70,7 @@ export async function GET() {
       allOrdersCount: orders.length,
       packedCount,
       dispatchedCount,
+      cancelledCount,
       totalSealed,
       healthySkus: products.length - lowStockSkus.length,
       lowStockCount: lowStockSkus.length,

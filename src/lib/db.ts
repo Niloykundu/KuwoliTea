@@ -50,7 +50,7 @@ async function initSchemaAndSeed(pool: Pool) {
     const check = await pool.query(`
       SELECT
         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'is_seasonal') AS has_prod_col,
-        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'promo_codes' AND column_name = 'target_category') AS has_promo_col,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'promo_codes' AND column_name = 'first_order_only') AS has_promo_col,
         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'gst_amount') AS has_order_col,
         EXISTS (SELECT 1 FROM users LIMIT 1) AS has_users
     `);
@@ -129,12 +129,14 @@ async function initSchemaAndSeed(pool: Pool) {
       discount_percent INTEGER NOT NULL DEFAULT 10,
       target_product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
       target_category TEXT NOT NULL DEFAULT '',
+      first_order_only BOOLEAN NOT NULL DEFAULT FALSE,
       active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS target_product_id INTEGER REFERENCES products(id) ON DELETE CASCADE;
     ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS target_category TEXT NOT NULL DEFAULT '';
+    ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS first_order_only BOOLEAN NOT NULL DEFAULT FALSE;
 
     INSERT INTO promo_codes (code, discount_percent, active)
     VALUES ('KUWOLI10', 10, TRUE)

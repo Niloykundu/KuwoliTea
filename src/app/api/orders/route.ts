@@ -212,11 +212,26 @@ export async function POST(req: NextRequest) {
   let discount = 0;
   if (normalizedPromo) {
     const promoRes = await pool.query(
-      "SELECT discount_percent, target_product_id, target_category FROM promo_codes WHERE UPPER(code) = $1 AND active = TRUE LIMIT 1",
+      "SELECT discount_percent, target_product_id, target_category, first_order_only FROM promo_codes WHERE UPPER(code) = $1 AND active = TRUE LIMIT 1",
       [normalizedPromo]
     );
     const promo = promoRes.rows[0];
     if (promo) {
+      if (promo.first_order_only) {
+        const priorOrder = await pool.query(
+          `SELECT 1 FROM orders
+           WHERE ((user_id IS NOT NULL AND user_id = $1) OR LOWER(customer_email) = LOWER($2))
+             AND status <> 'CANCELLED'
+           LIMIT 1`,
+          [user?.id ?? -1, email]
+        );
+        if (priorOrder.rows[0]) {
+          return NextResponse.json(
+            { error: "This coupon is valid for new users on their first order only." },
+            { status: 400 }
+          );
+        }
+      }
       const promoPct = Number(promo.discount_percent) || 0;
       let eligibleSubtotal = subtotal;
       if (promo.target_product_id) {
